@@ -58,6 +58,15 @@ const PATHS = {
   arrange: "M2 2v12M4 4h8M4 8h5M4 12h9",
   variable: "M3 6h.01M3 10h.01M6 6h7M6 10h7",
   command: "M6 4l4 4-4 4",
+  // the window's own controls: insert, close, disclosure, overflow
+  plus: "M8 3.5v9M3.5 8h9",
+  minus: "M3.5 8h9",
+  close: "M4.5 4.5l7 7M11.5 4.5l-7 7",
+  chevronRight: "M6.5 4l4 4-4 4",
+  chevronDown: "M4 6.5l4 4 4-4",
+  chevronLeft: "M9.5 4l-4 4 4 4",
+  expand: "M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5L9.2 6.8M2.5 13.5l4.3-4.3",
+  more: "M3.2 8a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0M7.2 8a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0M11.2 8a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0",
 } as const;
 
 export type IconName = keyof typeof PATHS;
@@ -78,6 +87,22 @@ export function Icon(props: { name: IconName; size?: number; class?: string }): 
       aria-hidden="true"
     >
       <path d={PATHS[props.name]} />
+    </svg>
+  );
+}
+
+/** The small ▾ after a button's label that says it opens a menu, not an action. */
+export function Chevron(): JSX.Element {
+  return (
+    <svg class="chevron" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true">
+      <path
+        d="M1.5 3l2.5 2.5L6.5 3"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
     </svg>
   );
 }

@@ -46,6 +46,7 @@ import {
   state,
 } from "./store";
 import { STRUCTURES, SYMBOLS, type Sym } from "./symbols";
+import { Chevron, Icon } from "./icons";
 
 // never steal focus from the editor, except to type into a field (the link address)
 const keep = (e: MouseEvent) => {
@@ -213,9 +214,7 @@ export function Dropdown(props: {
         onClick={() => (open() ? setOpen(false) : show())}
       >
         {props.label}
-        <svg class="chevron" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true">
-          <path d="M1.5 3l2.5 2.5L6.5 3" fill="none" stroke="currentColor" stroke-width="1.2" />
-        </svg>
+        <Chevron />
       </button>
       <Show when={open()}>
         <div
@@ -911,7 +910,7 @@ export function FormatBar() {
         <Dropdown
           label={
             <span class="fb-more" aria-hidden="true">
-              ⋯
+              <Icon name="more" />
             </span>
           }
           title="More formatting"

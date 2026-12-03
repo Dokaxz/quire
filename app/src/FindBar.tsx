@@ -20,6 +20,7 @@ import {
   wholeWord,
 } from "./find";
 import { flash, revealRegion } from "./store";
+import { Icon } from "./icons";
 
 export function FindBar() {
   const close = () => setFindOpen(false);
@@ -68,7 +69,7 @@ export function FindBar() {
             aria-label="Show replace"
             aria-expanded={replaceOpen()}
           >
-            {replaceOpen() ? "▾" : "▸"}
+            <Icon name={replaceOpen() ? "chevronDown" : "chevronRight"} size={14} />
           </button>
           <input
             ref={findInput}
@@ -108,7 +109,7 @@ export function FindBar() {
             title="Previous (⇧↩)"
             aria-label="Previous match"
           >
-            ‹
+            <Icon name="chevronLeft" />
           </button>
           <button
             class="find-nav"
@@ -117,10 +118,10 @@ export function FindBar() {
             title="Next (↩)"
             aria-label="Next match"
           >
-            ›
+            <Icon name="chevronRight" />
           </button>
           <button class="find-nav" onClick={close} title="Close (Esc)" aria-label="Close">
-            ✕
+            <Icon name="close" />
           </button>
         </div>
         <Show when={replaceOpen()}>

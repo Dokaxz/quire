@@ -3,6 +3,7 @@
 import { createSignal, type JSX, onCleanup, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
 import { useModal } from "./a11y";
+import { Icon } from "./icons";
 
 interface Open {
   x: number;
@@ -67,7 +68,7 @@ function Panel(props: Open) {
         <div class="page-popover-head">
           <span>{props.title}</span>
           <button class="insp-mini" onClick={closePopover} aria-label="Close">
-            ✕
+            <Icon name="close" />
           </button>
         </div>
         {props.body()}

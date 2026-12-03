@@ -100,7 +100,7 @@ test("the zoom buttons stay put when Reset and Keep appear", async ({ page }) =>
   await page.getByRole("button", { name: "Insert" }).click();
   await page.getByRole("menuitem", { name: /^Plot/ }).click();
   const plot = page.locator(".region .plot");
-  await expect(plot.locator("svg")).toBeVisible();
+  await expect(plot.getByRole("img", { name: /^Plot of/ })).toBeVisible();
   const zoomIn = plot.getByRole("button", { name: "Zoom in" });
   const ticks = async () => (await plot.locator(".plot-ticks text").allTextContents()).join(" ");
   const box = (await zoomIn.boundingBox())!;

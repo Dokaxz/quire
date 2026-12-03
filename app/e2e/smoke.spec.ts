@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { classicMath } from "./prefs";
+import { showView } from "./view";
 
 const regions = (page: Page) => page.locator(".region");
 
@@ -42,8 +43,8 @@ test("typing starts right after choosing Blank document", async ({ page }) => {
 test("switching views doesn't make a document Edited", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: /Blank document/ }).click();
-  await page.getByRole("button", { name: "Canvas", exact: true }).click();
-  await page.getByRole("button", { name: "Pages", exact: true }).click();
+  await showView(page, "Canvas");
+  await showView(page, "Pages");
   await expect(page.locator(".toolbar .title")).toHaveText("Untitled");
 });
 
@@ -72,7 +73,7 @@ test("the insert tools stay put as the status changes", async ({ page }) => {
   const before = await left();
   await typeLines(page, "q:=12 kN/m", "x:=1 m + q=");
   await expect(page.locator(".toolbar .errors")).toBeVisible();
-  await page.getByRole("button", { name: "Canvas", exact: true }).click();
+  await showView(page, "Canvas");
   expect(await left()).toBe(before);
 });
 

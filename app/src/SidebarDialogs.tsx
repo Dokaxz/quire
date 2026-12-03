@@ -4,6 +4,7 @@ import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-j
 import { Portal } from "solid-js/web";
 import { useModal } from "./a11y";
 import { find, moveItems, nb, type NbNode, parentOf, topmost, trashItems, walk, within } from "./notebook";
+import { Icon } from "./icons";
 
 /** The items waiting for a yes before they go to the Trash. */
 export const [trashAsk, setTrashAsk] = createSignal<string[] | null>(null);
@@ -210,7 +211,7 @@ function MovePicker(props: { items: string[] }) {
           <header role="none">
             <h2>{title}</h2>
             <button class="settings-close" onClick={close} aria-label="Close">
-              ✕
+              <Icon name="close" />
             </button>
           </header>
           <div class="nb-move-search">

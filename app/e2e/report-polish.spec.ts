@@ -42,7 +42,7 @@ test("a 2D plot has even ticks, takes a one-row marker matrix, and its legend sh
   // its markers are all red, so the legend's dot is red too (not the series' palette colour)
   await expect(legend.locator("circle")).toHaveAttribute("fill", "#ff0000");
   // the x axis title sits whole inside the small plot
-  const svg = (await plot.locator("svg").boundingBox())!;
+  const svg = (await plot.getByRole("img", { name: /^Plot of/ }).boundingBox())!;
   const title = (await plot.locator(".plot-titles text").first().boundingBox())!;
   expect(title.y + title.height).toBeLessThanOrEqual(svg.y + svg.height + 0.5);
 });

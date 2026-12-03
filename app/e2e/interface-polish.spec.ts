@@ -3,6 +3,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { audit } from "./axe";
 import { classicMath } from "./prefs";
+import { showView } from "./view";
 
 // (with nothing to format it is no toolbar to a screen reader, so found by its class)
 const bar = (page: Page) => page.locator(".formatbar");
@@ -63,7 +64,7 @@ test("the format bar floats: text controls only with text in context, and the pa
 test("the format bar moves out of the way of the caret", async ({ page }) => {
   await classicMath(page);
   await blank(page);
-  await page.getByRole("button", { name: "Canvas", exact: true }).click();
+  await showView(page, "Canvas");
   // type at the top of the page area, right where the bar would float
   const v = (await page.locator(".viewport").boundingBox())!;
   await page.mouse.click(v.x + v.width / 2 - 20, v.y + 22);
