@@ -45,6 +45,9 @@ function shown(r: Region): string[] {
   const result = (text: string | null | undefined) => text && out.push(prettyValue(text));
   if (r.show) result(state.views[r.id]?.resultText);
   if (r.kind === "solve") result(state.views[`${r.id}:f`]?.resultText);
+  // a choice: the option picked, as the page shows it
+  const choice = r.kind === "choice" ? state.views[r.id]?.choice : undefined;
+  if (choice && choice.selected !== null) result(choice.options[choice.selected]?.key);
   for (const row of state.views[r.id]?.cells ?? []) for (const cell of row) if (cell.formula) result(cell.text);
   return out;
 }

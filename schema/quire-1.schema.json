@@ -263,7 +263,7 @@
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z2-9]{6}$" },
         "kind": {
-          "enum": ["math", "text", "image", "table", "plot2d", "plot3d", "data", "toc", "solve", "area", "pagebreak", "legacy"]
+          "enum": ["math", "text", "image", "table", "plot2d", "plot3d", "data", "toc", "solve", "choice", "area", "pagebreak", "legacy"]
         },
         "at": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
         "size": { "type": "array", "items": { "type": "number", "minimum": 0 }, "minItems": 2, "maxItems": 2 },
@@ -474,6 +474,29 @@
               },
               "show": { "enum": ["value"] },
               "display": { "$ref": "#/$defs/display" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "choice" } } },
+          "then": {
+            "required": ["name"],
+            "properties": {
+              "name": { "type": "string", "description": "the variable it defines, where it sits in reading order" },
+              "source": {
+                "type": "string",
+                "description": "a matrix defined above, usually a named table: one option per row (after a header row), the variable holds the row picked"
+              },
+              "column": { "type": "integer", "minimum": 1, "default": 1, "description": "the source's column the list shows, from 1" },
+              "options": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "options written out instead of a source, each in linear syntax (10 mm, \"S235\"): the variable holds the value picked"
+              },
+              "index": { "type": "string", "description": "a second variable for the number of the option picked (its row in the source, header row included)" },
+              "value": { "type": "string", "description": "the option picked, as the list shows it (W310×52, 12 mm); absent picks the first" },
+              "note": { "type": "string" },
+              "notePosition": { "enum": ["right", "below", "left", "above"] }
             }
           }
         },

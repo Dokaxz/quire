@@ -41,6 +41,7 @@ import { FindBar } from "./FindBar";
 import { importCsv, insertTable, isSheet, tableCommand, trackEvaluation, undoInCell } from "./TableEditor";
 import { insertPlot } from "./Plot";
 import { insertSolveBlock } from "./SolveBlock";
+import { ChoiceList, insertChoice } from "./Choice";
 import { insertPlot3d } from "./Plot3D";
 import { findStep, openFind } from "./find";
 import { FormatBar } from "./FormatBar";
@@ -526,6 +527,7 @@ function openInsertMenu(e: MouseEvent) {
       item("3D Plot", "insert_plot3d"),
       item("Area", "insert_area"),
       item("Solve Block", "insert_solve"),
+      item("Choice", "insert_choice"),
       item("Page Break", "insert_pagebreak", "⌘↩"),
       null,
       item("Contents", "insert_toc"),
@@ -840,6 +842,9 @@ function runCommand(id: string) {
     }
     case "insert_solve":
       return insertSolveBlock();
+    case "insert_choice":
+      insertChoice();
+      return showInspector("region");
     case "insert_area":
       return insertArea();
     case "insert_pagebreak":
@@ -1279,6 +1284,7 @@ export function App() {
       <RefPicker />
       <ShareDialog />
       <PagePopover />
+      <ChoiceList />
       <HeaderFooterToolbar />
       <UpdateBanner beforeRestart={guardUnsaved} />
       <Welcome

@@ -1,3 +1,4 @@
+import { openChoice } from "./Choice";
 import { createEffect, createMemo, createSignal, For, Index, on, onCleanup, onMount, Show, untrack } from "solid-js";
 import { focusedTextField } from "./fieldKeys";
 import { openRegionMenu, openRegionMenuAt } from "./menu";
@@ -579,6 +580,18 @@ export function Canvas() {
     // a header or footer being edited keeps its keys (HeaderFooterBand.tsx)
     if (state.editing || state.hfEditing || !aimedAtPage(e.target)) return;
     const sel = state.selection;
+    // a choice selected: Enter, Space or ⌥↓ opens its list (Choice.tsx)
+    if (
+      sel.length === 1 &&
+      layout().byId.get(sel[0])?.region.kind === "choice" &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      (((e.key === "Enter" || e.key === " ") && !e.altKey && !e.shiftKey) || (e.key === "ArrowDown" && e.altKey))
+    ) {
+      e.preventDefault();
+      openChoice(sel[0]);
+      return;
+    }
     if (e.key === " " && !e.repeat) {
       spaceDown = true;
       setPanning(true);

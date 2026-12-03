@@ -241,6 +241,7 @@ fn cmd_calc(args: &[String]) -> CmdResult {
         plot: None,
         symbolic: false,
         solve: None,
+        choice: None,
     };
     let out = Worksheet::new(DisplaySettings::default()).run(&[input]).remove(0);
     match (out.error, out.shown) {

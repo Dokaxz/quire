@@ -20,6 +20,7 @@ fn run(lines: &[&str]) -> Vec<Outcome> {
             plot: None,
             symbolic: false,
             solve: None,
+            choice: None,
         })
         .collect();
     Worksheet::new(DisplaySettings::default()).run(&regions)
@@ -105,6 +106,7 @@ fn a_unit_after_a_number_in_a_table_cell_is_the_unit() -> TestResult {
         plot: None,
         symbolic: false,
         solve: None,
+        choice: None,
     };
     let regions = vec![
         math("a", "m := 25 kg"),

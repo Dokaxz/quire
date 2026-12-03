@@ -31,6 +31,8 @@ pub struct MathStyle<'a> {
     pub group_digits: bool,
     /// Font size in half-points.
     pub size: u32,
+    /// Strings as plain text, without quotes: a choice's option (`sec ≔ W310×52`), as the page draws it.
+    pub bare_strings: bool,
 }
 
 /// How a run of math text is set.
@@ -394,6 +396,7 @@ impl Ctx<'_> {
             Expr::Ident(name) => self.ident(name),
             Expr::Unit(name) => self.unit(name),
             Expr::Const(name) => self.constant(name),
+            Expr::Str(s) if self.style.bare_strings => self.run(s, Face::Text, self.color),
             Expr::Str(s) => self.run(&format!("\"{s}\""), Face::Text, self.color),
             Expr::Placeholder => self.op("□"),
             Expr::Paren(x) => delimited(&self.m(x), "(", ")", None),
@@ -624,8 +627,14 @@ mod tests {
 
     fn omml(src: &str, units: &[&str]) -> String {
         let units: Vec<String> = units.iter().map(|u| u.to_string()).collect();
-        let style =
-            MathStyle { units: &units, constants: &[], flat_units: true, group_digits: false, size: 20 };
+        let style = MathStyle {
+            units: &units,
+            constants: &[],
+            flat_units: true,
+            group_digits: false,
+            size: 20,
+            bare_strings: false,
+        };
         let e = parse(src).unwrap_or(Expr::Placeholder);
         expression(&e, &style)
     }
@@ -733,8 +742,14 @@ mod tests {
     #[test]
     fn results_follow_with_their_units_and_strings_take_the_verdict_colour() {
         let units: Vec<String> = vec!["kN".into(), "m".into()];
-        let style =
-            MathStyle { units: &units, constants: &[], flat_units: true, group_digits: true, size: 20 };
+        let style = MathStyle {
+            units: &units,
+            constants: &[],
+            flat_units: true,
+            group_digits: true,
+            size: 20,
+            bare_strings: false,
+        };
         let input = parse("M := q*L^2/8").unwrap_or(Expr::Placeholder);
         let result = parse("45000 'kN*'m").unwrap_or(Expr::Placeholder);
         let x = equation(&input, Some(Shown { result: &result, symbolic: false, verdict: None }), &style);

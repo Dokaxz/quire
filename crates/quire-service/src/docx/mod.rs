@@ -612,6 +612,7 @@ impl<'a> Writer<'a> {
             flat_units: self.opts.flat_units,
             group_digits: self.group_digits,
             size,
+            bare_strings: false,
         }
     }
 
@@ -769,7 +770,8 @@ impl<'a> Writer<'a> {
     fn region(&mut self, it: &Item, ind: i64, room: f64, before: i64) -> Vec<Block> {
         let r = it.region;
         let mut blocks = match r.kind.as_str() {
-            "math" => self.math(r, ind),
+            // a choice is written as the page prints it: `sec ≔ W310×52`, its definition
+            "math" | "choice" => self.math(r, ind),
             "text" => self.text(r, ind, room),
             "image" | "plot2d" | "plot3d" => self.figure(r, ind, room),
             "table" => self.table(r, ind, room),
@@ -805,7 +807,7 @@ impl<'a> Writer<'a> {
                     };
                     // the region's result display, as the page draws it (math.ts `mathml`); a
                     // line with no result to show (an error) is drawn as typed
-                    let style = self.math_style(v, size);
+                    let style = MathStyle { bare_strings: r.kind == "choice", ..self.math_style(v, size) };
                     let eq = match (crate::result_display(self.doc, r), shown) {
                         (ResultDisplay::Formula, _) if r.show.is_some() => {
                             omml::equation(input, None, &style)

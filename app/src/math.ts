@@ -605,6 +605,18 @@ export function cellHtml(e: Expr): string {
   return e.t === "Str" ? `<span class="cell-text">${esc(e.c)}</span>` : `<math>${m(e)}</math>`;
 }
 
+/**
+ * A value on its own, as a choice draws its option (Choice.tsx): a string as plain text, anything
+ * else as math, with the names in `units` drawn as units (`10 mm` written out).
+ */
+export function valueHtml(e: Expr, units: readonly string[] = []): string {
+  if (e.t === "Str") return `<span class="choice-text">${esc(e.c)}</span>`;
+  unitNames = new Set(units);
+  const html = `<math>${m(e)}</math>`;
+  unitNames = new Set();
+  return html;
+}
+
 export { esc };
 
 const SUPERSCRIPT: Record<string, string> = {

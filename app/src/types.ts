@@ -57,6 +57,29 @@ export interface RegionView {
   symbolic?: boolean;
   /** Shown with its values substituted (resultDisplay.ts): the formula with each variable's value put in. */
   substituted?: Expr;
+  /** A choice region's list and the option picked (Choice.tsx); `input` is then `name := picked`. */
+  choice?: ChoiceView;
+}
+
+/** quire_service::ChoiceView */
+export interface ChoiceView {
+  options: ChoiceOptionView[];
+  /** The option picked, an index into `options`. */
+  selected: number | null;
+  /** A table's column titles (its header row); empty without one. */
+  header: string[];
+  /** The column the list shows (0-based), for a table. */
+  column: number;
+}
+
+/** quire_service::ChoiceOptionView */
+export interface ChoiceOptionView {
+  /** What the file keeps (`value`) when this option is picked. */
+  key: string;
+  /** The option drawn as math (`null` when it isn't valid). */
+  label: Expr | null;
+  /** A table's row, each cell in linear syntax (`52 'kg/'m`). */
+  cells: string[];
 }
 
 /** quire_service::Redefines: `T := 300` hides the unit tesla. */
@@ -296,6 +319,14 @@ export interface Region {
   render?: string;
   camera?: { azimuth?: number; elevation?: number; distance?: number };
   caption?: { text: Localized; position?: "above" | "below"; numbered?: boolean };
+  /** A choice's options written out (linear syntax), instead of a `source` table. */
+  options?: string[];
+  /** The `source` column a choice lists, from 1. */
+  column?: number;
+  /** A choice's second variable: the number of the option picked. */
+  index?: string;
+  /** The option a choice has picked, as its list shows it. */
+  value?: string;
   color?: string;
   background?: string;
   border?: boolean;

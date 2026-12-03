@@ -148,6 +148,19 @@ function captionHtml(shown: Shown, r: Region): string {
 export function exportRegion(shown: Shown, r: Region): { html: string; text: string } {
   const lang = state.doc.meta?.lang;
   switch (r.kind) {
+    case "choice": {
+      // the option picked, as it prints: `sec ≔ W310×52`
+      const v = shown.views[r.id];
+      const c = v?.choice;
+      const picked = c?.selected != null ? c.options[c.selected] : undefined;
+      const name = String(r.name ?? "");
+      const text = `${name} := ${picked?.key ?? "?"}`;
+      const html =
+        v?.input && picked?.label && picked.label.t !== "Str"
+          ? mathParagraph(mathml(v.input, null, v.units, v.constants), text)
+          : `<p><i>${escapeHtml(name)}</i> ≔ ${escapeHtml(picked?.key ?? "?")}</p>`;
+      return { html, text };
+    }
     case "math": {
       const v = shown.views[r.id];
       const line = editText(r);
@@ -677,6 +690,7 @@ export function installContextMenus(run: (command: string) => void) {
         { label: "Insert Plot", run: go("insert_plot") },
         { label: "Insert 3D Plot", run: go("insert_plot3d") },
         { label: "Insert Solve Block", run: go("insert_solve") },
+        { label: "Insert Choice", run: go("insert_choice") },
         { label: "Insert Area", run: go("insert_area") },
         { label: "Insert Page Break", shortcut: "⌘↩", run: go("insert_pagebreak") },
         null,

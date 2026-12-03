@@ -59,6 +59,7 @@ const COMMANDS: Command[] = [
     ["insert_plot3d", "Insert 3D Plot", "", "plot3d"],
     ["insert_area", "Insert Area", "", "area"],
     ["insert_solve", "Insert Solve Block", "", "solve"],
+    ["insert_choice", "Insert Choice", "", "choice"],
     ["insert_pagebreak", "Insert Page Break", `${mod}↩`, "pageBreak"],
     ["insert_ref", "Insert Cross-Reference…", `${shift}${mod}R`, "ref"],
     ["insert_toc", "Insert Table of Contents", "", "list"],

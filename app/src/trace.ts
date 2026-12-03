@@ -102,7 +102,7 @@ function linesFor(id: string, v: RegionView | undefined): Line[] {
 const lines = createRoot(() =>
   createMemo((): Line[] =>
     layout().list.flatMap((p) => {
-      if (p.region.kind === "math" || p.region.kind === "table") {
+      if (p.region.kind === "math" || p.region.kind === "table" || p.region.kind === "choice") {
         return linesFor(p.region.id, state.views[p.region.id]);
       }
       if (p.region.kind === "solve") {
