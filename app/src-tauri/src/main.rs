@@ -805,6 +805,25 @@ fn grant_dropped(app: &AppHandle, event: &DragDropEvent) {
     }
 }
 
+/// The app's configuration and its embedded front end.
+///
+/// Only the app itself expands `generate_context!`, never its unit tests. The macro compresses
+/// each front-end file (and icon) into a cache in OUT_DIR and embeds that file, writing it only
+/// when it doesn't exist yet; `cargo test` compiles this file twice at once, as the app and as
+/// its unit tests. So one compiler could find a file the other was still writing and embed it
+/// cut short: the app then served index.html in place of its truncated script, and its page
+/// loaded but never ran ("the page loaded but never started" in the Linux export test).
+#[cfg(not(test))]
+fn context() -> Option<tauri::Context> {
+    Some(tauri::generate_context!())
+}
+
+/// The unit tests never start the app.
+#[cfg(test)]
+fn context() -> Option<tauri::Context> {
+    None
+}
+
 fn main() {
     let job = export_job();
     // Windows and Linux pass a double-clicked document as an argument, maybe a relative one
@@ -833,6 +852,7 @@ fn main() {
         chosen.grant_file(output);
     }
     let pending = launch_docs.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+    let Some(context) = context() else { return };
     let built = tauri::Builder::default()
         .manage::<Requests>(Mutex::new(OpenRequests { ready: false, pending }))
         .manage::<Chosen>(Mutex::new(chosen))
@@ -884,7 +904,10 @@ fn main() {
                     // a hidden page must keep running: macOS 14 and later would otherwise
                     // throttle its timers and rendering (issue #59)
                     .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)
-                    .initialization_script(format!("window.__QUIRE_EXPORT__ = {job};"));
+                    .initialization_script(format!(
+                        "window.__QUIRE_EXPORT__ = {job};{}",
+                        headless::REPORT_ERRORS
+                    ));
                 headless::watch(app.handle());
             }
             window.build()?;
@@ -913,6 +936,7 @@ fn main() {
             export_pdf,
             finish_export,
             headless::export_step,
+            headless::page_error,
             export_csv,
             export_docx,
             notebook,
@@ -925,7 +949,7 @@ fn main() {
             clear_recovery,
             open_release_notes
         ])
-        .build(tauri::generate_context!());
+        .build(context);
     let app = match built {
         Ok(app) => app,
         Err(e) => {

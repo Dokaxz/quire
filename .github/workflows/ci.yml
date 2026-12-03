@@ -7,7 +7,7 @@
 # request runs only what its changes can break: the desktop builds when Rust, Tauri, dependencies
 # or CI change; nothing when only documentation changes. A new push to a pull request cancels its
 # previous run. On pull requests the Linux PDF export doesn't block (it is flaky on some runners,
-# #93); on main it does.
+# #93), but a failure shows as a warning and in the run's summary; on main it blocks.
 #
 # Rust comes from rust-toolchain.toml; `--locked` keeps Cargo.lock as committed. Third-party
 # actions are pinned by commit (Dependabot proposes updates, .github/dependabot.yml).
@@ -132,12 +132,19 @@ jobs:
       # the PDF export, which WebKitGTK lays out and prints in a virtual display. With no session
       # bus, GTK and WebKit wait for D-Bus calls to time out (30 s per launch), and the export
       # sometimes outran its watchdog (#59). One app at a time: several WebKitGTK instances
-      # starting together under one virtual display time out (#93). Blocking on main only
+      # starting together under one virtual display time out (#93). Blocking on main only; on a
+      # pull request a failure still shows, as a warning and in the run's summary
       - name: Export a PDF (Linux)
+        id: export
         continue-on-error: ${{ github.event_name == 'pull_request' }}
         run: |
           grep -m1 'model name' /proc/cpuinfo || true
           dbus-run-session -- xvfb-run -a cargo test -p quire-app --features tauri/custom-protocol --locked -- --ignored --test-threads=1
+      - name: Report a failed PDF export
+        if: steps.export.outcome == 'failure'
+        run: |
+          echo "::warning title=Linux PDF export failed::The export tests failed; this pull request isn't blocked, but see the \"Export a PDF (Linux)\" step's log"
+          echo "**Linux PDF export failed** (not blocking on a pull request): see the app-linux job's \"Export a PDF (Linux)\" step." >> "$GITHUB_STEP_SUMMARY"
       # the oldest Rust Cargo.toml promises (`rust-version`) must still build everything
       - name: Minimum supported Rust
         run: |

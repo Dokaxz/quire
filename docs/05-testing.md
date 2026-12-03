@@ -1,6 +1,6 @@
 # 05 — Testing
 
-What is tested where, how to run it, and what a good test looks like. CI (`.github/workflows/ci.yml`) runs every layer below on every push to main: the PDF export test on Linux, and the desktop app's lint and unit tests on Linux, macOS and Windows. A pull request runs the desktop builds only when it changes Rust, Tauri, dependencies or CI, runs nothing when it changes only documentation, and doesn't block on the Linux PDF export (#93). The SMath corpus is not in the repository, so there the corpus tests check only the fixtures that are.
+What is tested where, how to run it, and what a good test looks like. CI (`.github/workflows/ci.yml`) runs every layer below on every push to main: the PDF export test on Linux, and the desktop app's lint and unit tests on Linux, macOS and Windows. A pull request runs the desktop builds only when it changes Rust, Tauri, dependencies or CI, runs nothing when it changes only documentation, and doesn't block on the Linux PDF export (#93), though a failed export shows as a warning and in the run's summary. The SMath corpus is not in the repository, so there the corpus tests check only the fixtures that are.
 
 ## 1. The layers
 
@@ -54,6 +54,7 @@ A test that fails sometimes is a bug, in the test or in the app. Reproduce it wi
 - CI's Linux WebKit reporting text colours mid-update right after a document opens (the `audit()` helper in `e2e/axe.ts` re-measures before failing, so only problems that persist fail);
 - a desktop app compiled before its front end was rebuilt, carrying a stale or empty page: the PDF export then never started (issue #59). `app/src-tauri/build.rs` now makes Cargo rebuild the app when `app/dist` changes, and a headless export that never starts fails after 60 s with a message saying so, and every export logs its steps with their times to stderr (`headless.rs`); the test prints what the app said.
 - on Linux with no D-Bus session bus (a bare `xvfb-run`), GTK and WebKit wait for D-Bus calls to time out: 25 s before the app starts and 5 s more while it opens its window, so a slow machine could pass the 60 s limit (issue #59). Run the export under `dbus-run-session -- xvfb-run -a …`, as CI does; it then takes about 2 s.
+- an app that embedded its main script cut short, so the page loaded but its script failed ("Unexpected token '<'": the app served index.html for the missing script) and the export never started, in about one CI run in three. `generate_context!` caches each compressed front-end file in OUT_DIR, and `cargo test` compiled main.rs twice at once (the app and its unit tests), so one compiler could embed a file the other was still writing. Only the app expands the macro now (`context()` in `main.rs`), and the hidden page reports its errors to stderr.
 
 ## 5. Results that must not change
 

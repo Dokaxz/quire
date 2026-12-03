@@ -32,6 +32,27 @@ pub fn page_load(app: &AppHandle, finished: bool) {
     }
 }
 
+/// Run in the hidden page before any of its own scripts: the page's errors go to [`page_error`],
+/// so a script that fails to load or throws before the export starts says why. It calls Tauri's
+/// IPC directly, as the app's own script may be the one that failed.
+pub const REPORT_ERRORS: &str = r#"
+(() => {
+  const say = (message) =>
+    window.__TAURI_INTERNALS__?.invoke('page_error', { message: String(message) }).catch(() => {});
+  addEventListener('error', (e) => {
+    const failed = e.target && e.target !== window && (e.target.src || e.target.href);
+    say(failed ? `could not load ${failed}` : `${e.message} (${e.filename}:${e.lineno})`);
+  }, true);
+  addEventListener('unhandledrejection', (e) => say(`unhandled rejection: ${e.reason?.stack ?? e.reason}`));
+})();
+"#;
+
+/// The hidden page's errors, from [`REPORT_ERRORS`], to stderr with their time.
+#[tauri::command]
+pub fn page_error(progress: tauri::State<'_, Progress>, message: String) {
+    eprintln!("quire: {:.1} s: page error: {message}", progress.started.elapsed().as_secs_f64());
+}
+
 /// Called by the page as the export moves on ("opening the document", "printing the PDF"…).
 /// Each step goes to stderr with its time, so a slow or stuck export shows where it spent it.
 #[tauri::command]
