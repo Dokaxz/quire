@@ -107,6 +107,9 @@ pub fn working_unit(dim: Dim, vocab: &[WorkingUnit]) -> Option<(f64, String)> {
 pub struct DisplaySpec {
     pub unit: Option<String>,
     pub decimals: Option<u32>,
+    /// Show the formula again with each variable's value put in (`"display": {"mode":
+    /// "substituted"}`), worked out in `Outcome::substituted`.
+    pub substitute: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -479,7 +482,7 @@ mod tests {
         assert_eq!(shown(q(5000.0, [0, 1, -2, 0, 0, 0, 0]))?, "5*10^3*'N/'m");
         assert_eq!(shown(q(12500.0, [0; 7]))?, "12.5*10^3");
         // a unit the author asked for stays as asked
-        let kn = DisplaySpec { unit: Some("kN".into()), decimals: None };
+        let kn = DisplaySpec { unit: Some("kN".into()), ..DisplaySpec::default() };
         assert_eq!(format_value(&q(500.0, [1, 1, -2, 0, 0, 0, 0]), &kn, &s, &r)?, "0.5 'kN");
         Ok(())
     }
@@ -487,7 +490,8 @@ mod tests {
     #[test]
     fn units() -> TestResult {
         let r = UnitRegistry::new();
-        let spec = |u: &str| DisplaySpec { unit: Some(u.into()), decimals: Some(2) };
+        let spec =
+            |u: &str| DisplaySpec { unit: Some(u.into()), decimals: Some(2), ..DisplaySpec::default() };
         let force = Value::Num(Quantity::new(9.80665 * 1800.0, Dim::from_ints([1, 1, -2, 0, 0, 0, 0])));
         let s = DisplaySettings::default();
         assert_eq!(format_value(&force, &spec("kgf"), &s, &r)?, "1800 'kgf");

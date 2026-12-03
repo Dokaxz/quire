@@ -127,7 +127,69 @@ fn display_of(r: &quire_doc::Region) -> DisplaySpec {
     DisplaySpec {
         unit: r.display.as_ref().and_then(|d| d.unit.clone()),
         decimals: r.display.as_ref().and_then(|d| d.decimals),
+        substitute: false,
     }
+}
+
+/// How a math line that shows a result is drawn (docs/02-file-format.md §4.2, `display.mode`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ResultDisplay {
+    /// `C := A·B = 400 mm²`, as always.
+    #[default]
+    FormulaResult,
+    /// `C := A·B`: the result is worked out but not shown (Hide Result).
+    Formula,
+    /// `400 mm²` (Result Only).
+    Result,
+    /// `C = 400 mm²`: the name and the result without the formula (Omit Formula).
+    NameResult,
+    /// `C := A·B = (20 mm)·(20 mm) = 400 mm²` (Show All with Values).
+    Substituted,
+}
+
+impl ResultDisplay {
+    /// A `mode` as written in the file; anything else reads as not set.
+    pub fn parse(s: &str) -> Option<Self> {
+        Some(match s {
+            "formula-result" => Self::FormulaResult,
+            "formula" => Self::Formula,
+            "result" => Self::Result,
+            "name-result" => Self::NameResult,
+            "substituted" => Self::Substituted,
+            _ => return None,
+        })
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::FormulaResult => "formula-result",
+            Self::Formula => "formula",
+            Self::Result => "result",
+            Self::NameResult => "name-result",
+            Self::Substituted => "substituted",
+        }
+    }
+}
+
+/// How a math region shows its result: its own `display.mode`, else `hideInput` (written by
+/// earlier importers for SMath's hidden input: Result Only), else the document's
+/// `settings.display.mode`, else formula and result. Other kinds, inline math and solve blocks
+/// always draw formula and result.
+pub fn result_display(doc: &Document, r: &quire_doc::Region) -> ResultDisplay {
+    if r.kind != "math" {
+        return ResultDisplay::FormulaResult;
+    }
+    let own = r
+        .display
+        .as_ref()
+        .and_then(|d| d.extra.get("mode"))
+        .and_then(Json::as_str)
+        .and_then(ResultDisplay::parse);
+    own.or_else(|| {
+        (r.extra.get("hideInput").and_then(Json::as_bool) == Some(true)).then_some(ResultDisplay::Result)
+    })
+    .or_else(|| doc.settings.display.extra.get("mode").and_then(Json::as_str).and_then(ResultDisplay::parse))
+    .unwrap_or_default()
 }
 
 /// A literal table (`"rows"`): cells are text, values or `=` formulas.
@@ -160,6 +222,7 @@ fn table_input(r: &quire_doc::Region) -> TableInput {
                         .filter(|u| !u.trim().is_empty())
                         .map(String::from),
                     decimals: c.get("decimals").and_then(Json::as_u64).map(|d| d as u32),
+                    substitute: false,
                 })
                 .collect()
         })
@@ -294,11 +357,12 @@ pub fn math_inputs(doc: &Document, tables: bool) -> Vec<MathInput> {
                 if let Some(expr) = &r.expr {
                     let symbolic = r.show.as_deref() == Some("symbolic");
                     let show = r.show.is_some() && !symbolic;
+                    let substitute = show && result_display(doc, r) == ResultDisplay::Substituted;
                     out.push(MathInput {
                         id: r.id.clone(),
                         expr: expr.clone(),
                         show,
-                        display: display_of(r),
+                        display: DisplaySpec { substitute, ..display_of(r) },
                         table: None,
                         plot: None,
                         symbolic,
@@ -490,6 +554,10 @@ pub struct RegionView {
     /// The result is the expression worked out symbolically (shown after `→`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub symbolic: bool,
+    /// For a line shown with its values substituted (`display.mode` `"substituted"`): its
+    /// formula with each variable's value put in, drawn between the formula and the result.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub substituted: Option<Expr>,
 }
 
 #[derive(Debug, Serialize)]
@@ -670,7 +738,8 @@ pub(crate) fn unit_choices(
         .iter()
         .filter(|(_, d)| *d == q.dim)
         .filter_map(|(u, _)| {
-            let spec = DisplaySpec { unit: Some((*u).to_string()), decimals: spec.decimals };
+            let spec =
+                DisplaySpec { unit: Some((*u).to_string()), decimals: spec.decimals, substitute: false };
             quire_eval::format_value(v, &spec, settings, units).ok().map(|text| UnitChoice {
                 unit: (*u).to_string(),
                 text,
@@ -1112,6 +1181,7 @@ pub fn report(doc_json: &Json) -> Result<Report> {
                 fix: o.fix.as_ref().map(|f| fix_view(f, &ev.inputs)),
                 plot: Some(plot_view(p)),
                 symbolic: false,
+                substituted: None,
             });
             continue;
         }
@@ -1158,6 +1228,7 @@ pub fn report(doc_json: &Json) -> Result<Report> {
                 fix: None,
                 plot: None,
                 symbolic: false,
+                substituted: None,
             });
             continue;
         }
@@ -1199,6 +1270,7 @@ pub fn report(doc_json: &Json) -> Result<Report> {
             fix: o.fix.as_ref().map(|f| fix_view(f, &ev.inputs)),
             plot: None,
             symbolic: input.symbolic,
+            substituted: o.substituted.clone(),
         });
     }
 
@@ -1610,6 +1682,53 @@ mod tests {
         let exprs: Vec<&str> =
             doc["regions"].as_array().into_iter().flatten().filter_map(|r| r["expr"].as_str()).collect();
         assert_eq!(exprs, ["x := 2"]);
+        Ok(())
+    }
+
+    #[test]
+    fn result_display_comes_from_the_region_then_the_document()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let doc = serde_json::json!({
+            "format": "quire/1",
+            "settings": { "display": { "mode": "substituted" } },
+            "regions": [
+                { "id": "a", "kind": "math", "at": [0, 0], "expr": "A := 20 mm" },
+                { "id": "b", "kind": "math", "at": [0, 30], "expr": "B := 2*A", "show": "value" },
+                { "id": "c", "kind": "math", "at": [0, 60], "expr": "C := 2*A", "show": "value", "display": { "mode": "formula-result" } },
+                { "id": "d", "kind": "math", "at": [0, 90], "expr": "D := 2*A", "show": "value", "hideInput": true },
+                { "id": "e", "kind": "math", "at": [0, 120], "expr": "E := 2*A", "show": "value", "display": { "mode": "sideways" } },
+                { "id": "f", "kind": "math", "at": [0, 150], "expr": "2*x", "show": "symbolic" },
+                { "id": "t", "kind": "text", "at": [0, 180], "text": "Twice: `2*A =`{=math}" },
+                { "id": "s", "kind": "solve", "at": [0, 210], "guesses": ["x := 1 mm"], "given": ["x == A"], "find": "find(x)", "show": "value" }
+            ]
+        });
+        let parsed: Document = serde_json::from_value(doc.clone())?;
+        let mode = |id: &str| {
+            parsed
+                .flatten()
+                .into_iter()
+                .find(|p| p.region.id == id)
+                .map(|p| result_display(&parsed, p.region))
+        };
+        assert_eq!(mode("b"), Some(ResultDisplay::Substituted), "the document's default");
+        assert_eq!(mode("c"), Some(ResultDisplay::FormulaResult), "the region's own");
+        assert_eq!(mode("d"), Some(ResultDisplay::Result), "hideInput, from earlier importers");
+        assert_eq!(
+            mode("e"),
+            Some(ResultDisplay::Substituted),
+            "a mode this version doesn't know reads as unset"
+        );
+        assert_eq!(mode("t"), Some(ResultDisplay::FormulaResult), "text never takes one");
+        assert_eq!(mode("s"), Some(ResultDisplay::FormulaResult), "nor a solve block");
+        let r = report(&doc)?;
+        let sub = |id: &str| {
+            r.regions.iter().find(|v| v.id == id).and_then(|v| v.substituted.as_ref()).map(quire_ast::print)
+        };
+        assert_eq!(sub("b").as_deref(), Some("2*(20 'mm)"));
+        assert_eq!(sub("c"), None);
+        assert_eq!(sub("f"), None, "a symbolic line keeps its names");
+        assert_eq!(sub("t:m0"), None, "inline math is drawn as typed");
+        assert_eq!(sub("s:f"), None, "a solve block's find line names its unknowns");
         Ok(())
     }
 

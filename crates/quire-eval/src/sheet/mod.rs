@@ -360,6 +360,7 @@ fn cell_spec(t: &TableInput, c: usize) -> DisplaySpec {
     DisplaySpec {
         unit: t.columns.get(c).and_then(|s| s.unit.clone()).or_else(|| t.display.unit.clone()),
         decimals: t.columns.get(c).and_then(|s| s.decimals).or(t.display.decimals),
+        substitute: false,
     }
 }
 

@@ -22,6 +22,7 @@ mod solveblock;
 mod solvers;
 mod special;
 mod stats;
+mod substitute;
 mod symbolic;
 mod unit_names;
 mod value;

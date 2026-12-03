@@ -2400,9 +2400,14 @@ ms.str {
   text-align: left;
 }
 
-.cm-item:hover:not(:disabled) {
+.cm-item:hover:not(:disabled),
+.cm-item.open:not(:disabled) {
   background: var(--accent);
   color: #fff;
+}
+
+.cm-item.open .cm-shortcut {
+  color: rgba(255, 255, 255, 0.8);
 }
 
 .cm-item:disabled {

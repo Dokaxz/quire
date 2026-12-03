@@ -83,7 +83,8 @@ A document can also travel in a link: `https://guidofraga.github.io/quire/#doc=<
                  "resultUnits": "working",    // results in the units you typed; "si" (default) for coherent SI
                  "notation": "prefix",        // "auto" (default), "engineering" (12.5*10^3) or "prefix" (12.5 kN, 4 mm)
                  "sigFigs": 3,                // significant figures instead of decimals (optional)
-                 "groupDigits": true },       // 12 500: shown with thin spaces, never stored
+                 "groupDigits": true,         // 12 500: shown with thin spaces, never stored
+                 "mode": "substituted" },     // result display of formulas with none of their own (§4.2)
     "calc":    { "angle": "rad", "precision": "double" },
     "units":   { "system": "SI",
                  "prefer": { "force": "kN", "stress": "MPa", "moment": "kN*m" },
@@ -180,10 +181,39 @@ Lengths: bare numbers are **layout px (1/96 in)**, which is identical to SMath's
 |---|---|
 | `expr` | The expression in **Quire linear syntax** (§4.3). This is the *only* math content stored. |
 | `show` | `"value"` renders `= result` (numeric), `"symbolic"` renders `→ result`. Omitted means no result shown. |
-| `display` | `unit` (SMath's "contract": force the result unit), `decimals`, `notation` (`auto`/`sci`/`eng`) |
+| `display` | `unit` (SMath's "contract": force the result unit), `decimals`, `notation` (`auto`/`sci`/`eng`), `mode` (the result display, below) |
 | `mode` | `"numeric"` / `"symbolic"`: per-region optimization override |
 | `note` | Side description (Djot); `notePosition`: `right` (default), `left`, `above` or `below`; any other value reads as `right` |
-| `hideInput` | Show only the result |
+| `hideInput` | Written by earlier importers for SMath's hidden input: read as `"display": {"mode": "result"}` when `display.mode` is absent. Setting a display removes it; nothing writes it now |
+
+#### Result display (`display.mode`)
+
+How a line that shows a result (`show`) is drawn on the page, in print and PDF, and in Word. For `C := A*B` with `A` and `B` 20 mm:
+
+| `mode` | Name in the app | Drawn |
+|---|---|---|
+| `"formula-result"` (default) | Formula and Result | `C := A·B = 400 mm²` |
+| `"formula"` | Hide Result | `C := A·B` (worked out, as before; only not shown) |
+| `"result"` | Result Only | `400 mm²` |
+| `"name-result"` | Omit Formula | `C = 400 mm²`; a line that defines nothing shows its result alone |
+| `"substituted"` | Show All with Values | `C := A·B = (20 mm)·(20 mm) = 400 mm²` |
+
+A region without `display.mode` takes the document's default, `settings.display.mode` (§3), and without that, formula and result. The app writes a region's mode only where it differs from the document's default, so changing the default changes every formula that has none of its own; `mode` is always written last in `display` (§5). A value this version doesn't know reads as unset. Result Only shows only the value, as SMath's hidden input does (the importer writes `"mode": "result"` for a region with `showInputData="false"`, SMath's only display option of this kind): the name with it is what Omit Formula is for.
+
+Only math regions take a display. Inline math in text is drawn as typed: its words are written around it by hand, and a document's default meant for formula lines would rewrite sentences. A solve block's `find` line names its unknowns, which have no values to put in, so blocks draw formula and result. A line with no result to show (an error) is drawn as typed, `= □` and all, whatever its display, so the error reads against its formula; Hide Result hides that `□` too. A symbolic line (`→`) takes Hide Result, Result Only and Omit Formula, and draws formula and result for Show All with Values: its names are symbols, not values. A comparison drawn as a check (✓ / ✗) keeps its badge. While a line is edited it is drawn as typed with its result, whatever its display, and the display returns when the edit ends; a display change never moves a region, so it can't change the order the document is worked out in.
+
+**Values substituted** (`crates/quire-eval/src/substitute.rs`, worked out by the engine and reported as `substituted`):
+
+- Each variable defined above the line is replaced by its value with its unit. The formula's structure and operators stay as written. A value goes in brackets where it would otherwise read wrongly: as a factor, a quotient's part, a power's base or after a unary minus unless it is a plain number, and after `+` or `-` when it is negative (`(20 mm)·(20 mm)`, `20 mm + (-5 mm)`, `3²`, `(-3)²`). A fraction's parts and an exponent are set apart already, so their brackets aren't drawn. `2 x` with `x` put in reads `2·(5 mm)`.
+- Constants (`π`, `g`, `#G`) and units stay as symbols, as in Mathcad-style reports: they are not values of the document. A variable of yours that hides a constant is a variable, and goes in.
+- Function calls keep their names (`sin`, `f`); their arguments are substituted. A function of your own is not expanded.
+- A vector or matrix goes in when it has at most 4 elements (a 2D or 3D vector, a 2×2 matrix); a larger one keeps its name, since each element carries its unit and a 3×3 matrix of them is wider than a page's column. Strings and formulas (SMath's symbols) keep their names. An index keeps its matrix's name (`v[2]`, with `k` put in for `v[k]`).
+- A name the line binds itself (the `i` of `sum(e, i, 1, n)`, the `x` of `int(f, x, a, b)`, `diff`, `solve`, `lim`) keeps its name everywhere in the line; programs (`block`, `for`, `while`, an `if` drawn in rows) and calls that take names or functions (`rkfixed`, `linfit`, `IsDefined`) are left as written.
+- Each value is shown as its own line shows it: in that line's result unit (`display.unit`), else, when that line shows a result, in the unit the document shows results in (`resultUnits`), else in the units its definition is written in, also in an SI document (`A := 20 mm` goes in as 20 mm). The number of decimals is the substituted line's own (`display.decimals`, else the document's); notation, significant figures and digit grouping are the document's.
+- The value is the one the variable has where the line stands (`x := x + 1` puts in the `x` from above).
+- Nothing extra is shown for a line with an error, a line whose formula is a lone name (`C := A`, which would repeat its result), or one with nothing to put in.
+
+**Earlier versions** keep `display.mode` and `settings.display.mode` as unknown keys and draw formula and result, as every version has; a file never shows less to an older reader. They ignore `hideInput` too.
 
 ### 4.3 Quire linear math syntax (summary; full grammar in P1)
 
@@ -430,7 +460,7 @@ A `pagebreak` is a manual page break. In the page view, in print and in the PDF,
 Every writer (the app, the CLI, the importer) **must** produce byte-identical output for the same model:
 
 1. UTF-8 without BOM, `\n` line endings, 2-space indent, trailing newline.
-2. **Key order is fixed**: `format, meta, settings, units, styles, page, requires, …, regions` at the top (`TOP_ORDER` in `canonical.rs`), and `id, kind, at, size, width, height, style, keep, disabled, locked, collapsed, of, title, name, expr, guesses, given, find, show, mode, hideInput, display, note, notePosition, text, src, alt, format, inline, source, header, columns, rows, series, surface, parametric, xrange, yrange, range, urange, vrange, grid, axes, aspect, animate, extrema, legend, palette, render, camera, caption, legacy, color, background, border, …, regions` on a region (`REGION_ORDER`), with unknown keys sorted alphabetically before `regions`. Nested objects keep their insertion order.
+2. **Key order is fixed**: `format, meta, settings, units, styles, page, requires, …, regions` at the top (`TOP_ORDER` in `canonical.rs`), and `id, kind, at, size, width, height, style, keep, disabled, locked, collapsed, of, title, name, expr, guesses, given, find, show, mode, hideInput, display, note, notePosition, text, src, alt, format, inline, source, header, columns, rows, series, surface, parametric, xrange, yrange, range, urange, vrange, grid, axes, aspect, animate, extrema, legend, palette, render, camera, caption, legacy, color, background, border, …, regions` on a region (`REGION_ORDER`), with unknown keys sorted alphabetically before `regions`. Nested objects keep their insertion order, except that a result display's `mode` is always written last in its `display` object (a region's and `settings.display`).
 3. Top-level sections and **each region are always expanded**, one key per line. Any other value is written on one line if it fits in 100 columns, otherwise expanded. The result is that changing an expression, moving a region, or toggling `collapsed` changes **exactly one line**.
 4. **Defaults are omitted** (`color` black, `show` none, `keep` false, …).
 5. **No derived data**: no computed sizes, no results, no save counters, no timestamps, no undo history.

@@ -642,6 +642,22 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             &sep()?,
             &item(app, "fmt_bullets", "Bulleted List", None)?,
             &item(app, "fmt_numbers", "Numbered List", None)?,
+            &sep()?,
+            // how the selected formulas show their results (#188; app/src/resultDisplay.ts)
+            &Submenu::with_items(
+                app,
+                "Result Display",
+                true,
+                &[
+                    &item(app, "display_formula_result", "Formula and Result", None)?,
+                    &item(app, "display_formula", "Hide Result", None)?,
+                    &item(app, "display_result", "Result Only", None)?,
+                    &item(app, "display_name_result", "Omit Formula", None)?,
+                    &item(app, "display_substituted", "Show All with Values", None)?,
+                    &sep()?,
+                    &item(app, "display_next", "Next Result Display", Some("CmdOrCtrl+Alt+R"))?,
+                ],
+            )?,
         ],
     )?;
     let arrange = Submenu::with_items(

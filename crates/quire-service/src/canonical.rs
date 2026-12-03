@@ -113,6 +113,18 @@ fn dump(out: &mut String, v: &Json, indent: usize, key: Option<&str>) {
     let pad = "  ".repeat(indent);
     let inner = "  ".repeat(indent + 1);
     let force = key.is_some_and(|k| EXPANDED.contains(&k)) || v.get("kind").is_some();
+    // a result display's `mode` (a region's `display`, `settings.display`) is always written
+    // last, whatever order it was set in
+    if key == Some("display")
+        && let Json::Object(m) = v
+        && m.contains_key("mode")
+        && m.keys().next_back().map(String::as_str) != Some("mode")
+    {
+        let mut moved: serde_json::Map<String, Json> =
+            m.iter().filter(|(k, _)| *k != "mode").map(|(k, x)| (k.clone(), x.clone())).collect();
+        moved.insert("mode".into(), m["mode"].clone());
+        return dump(out, &Json::Object(moved), indent, key);
+    }
     let container = v.is_array() || v.is_object();
     let measured = compact(v);
     if !container
@@ -194,6 +206,23 @@ mod tests {
             to_string(&v),
             "{\n  \"format\": \"quire/1\",\n  \"regions\": [\n    {\n      \"id\": \"abcdef\",\n      \"kind\": \"math\",\n      \"at\": [9, 18],\n      \"expr\": \"x := 1\"\n    }\n  ]\n}\n"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn a_result_display_mode_is_written_last() -> Result<(), Box<dyn std::error::Error>> {
+        let v: Json = serde_json::from_str(
+            r#"{"format": "quire/1",
+                "settings": {"display": {"mode": "substituted", "decimals": 2}},
+                "regions": [{"id": "abcdef", "kind": "math", "at": [0, 0], "expr": "C := A*B", "show": "value",
+                             "display": {"mode": "result", "unit": "mm^2", "decimals": 1}}]}"#,
+        )?;
+        let out = to_string(&v);
+        assert!(out.contains(r#""display": { "unit": "mm^2", "decimals": 1, "mode": "result" }"#), "{out}");
+        assert!(out.contains("\"display\": { \"decimals\": 2, \"mode\": \"substituted\" }"), "{out}");
+        // already in order: written as it is
+        let again: Json = serde_json::from_str(&out)?;
+        assert_eq!(to_string(&again), out);
         Ok(())
     }
 

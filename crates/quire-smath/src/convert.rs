@@ -1088,6 +1088,10 @@ impl Converter {
                 self.results.insert(id, json!(shown));
             }
         }
+        // SMath's "show input data" off: only the result shows, Quire's Result Only
+        if r.attribute("showInputData").unwrap_or("").to_lowercase() == "false" && reg.contains_key("show") {
+            fmt.insert("mode".into(), json!("result"));
+        }
         if !fmt.is_empty() {
             reg.insert("display".into(), Json::Object(fmt));
         }
@@ -1099,9 +1103,6 @@ impl Converter {
                 reg.insert("mode".into(), json!("numeric"));
             }
             _ => {}
-        }
-        if r.attribute("showInputData").unwrap_or("").to_lowercase() == "false" && reg.contains_key("show") {
-            reg.insert("hideInput".into(), json!(true));
         }
         if let Some(desc) = note_variant(m) {
             let note = self.paragraph_join(desc);
@@ -1695,6 +1696,31 @@ mod tests {
         let regions = out.document.get("regions").and_then(Json::as_array).ok_or("no regions")?;
         let expr = regions.first().and_then(|r| r.get("expr")).and_then(Json::as_str).ok_or("no expr")?;
         assert_eq!(expr, "block(a == 1, a)");
+        Ok(())
+    }
+
+    #[test]
+    fn hidden_input_data_is_result_only() -> TestResult {
+        // showInputData="false": SMath shows only the result, as Quire's Result Only display
+        let region = |id: &str, shown: &str| {
+            format!(
+                r#"<region id="{id}" left="9" top="9" width="100" height="20" showInputData="{shown}">
+<math decimalPlaces="2"><input><e type="operand">a</e></input><result action="numeric"><e type="operand">2</e></result></math>
+</region>"#
+            )
+        };
+        let xml = format!(
+            r#"<?xml version="1.0"?>
+<regions xmlns="http://smath.info/schemas/worksheet/1.0">{}{}</regions>"#,
+            region("h", "false"),
+            region("v", "true")
+        );
+        let out = crate::convert(&xml)?;
+        let regions = out.document.get("regions").and_then(Json::as_array).ok_or("no regions")?;
+        let display = |i: usize| regions.get(i).and_then(|r| r.get("display")).cloned();
+        assert_eq!(display(0), Some(json!({ "decimals": 2, "mode": "result" })));
+        assert_eq!(display(1), Some(json!({ "decimals": 2 })));
+        assert!(regions.iter().all(|r| r.get("hideInput").is_none()));
         Ok(())
     }
 

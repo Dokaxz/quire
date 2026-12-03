@@ -1,3 +1,4 @@
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use quire_ast::{Expr, parse, print};
@@ -73,6 +74,11 @@ pub struct Outcome {
     samples: Vec<crate::plot::Frame>,
     /// A 3D plot's samples in SI, kept until its axis units are chosen.
     samples3: Vec<std::result::Result<crate::plot3d::Raw, String>>,
+    /// The formula again with each variable's value put in, for a line shown with its values
+    /// substituted (`DisplaySpec::substitute`); `None` when nothing goes in or the line failed.
+    pub substituted: Option<Expr>,
+    /// The line's variables and their values, kept until the units they are shown in are known.
+    captured: Vec<crate::substitute::Captured>,
 }
 
 /// A one-click repair for an error.
@@ -102,6 +108,8 @@ impl Outcome {
             plot: None,
             samples: Vec::new(),
             samples3: Vec::new(),
+            substituted: None,
+            captured: Vec::new(),
         }
     }
 }
@@ -250,6 +258,13 @@ pub(crate) fn explicit_units(e: &Expr, out: &mut Vec<String>) {
     }
 }
 
+/// What working units are chosen from (`Worksheet::unit_use`).
+struct UnitUse {
+    own: Vec<Vec<String>>,
+    reads: Vec<Vec<String>>,
+    counts: Vec<(String, usize)>,
+}
+
 pub struct Worksheet {
     used_units: std::collections::BTreeSet<String>,
     used_constants: std::collections::BTreeSet<String>,
@@ -257,6 +272,8 @@ pub struct Worksheet {
     units: UnitRegistry,
     settings: DisplaySettings,
     globals: Rc<Env>,
+    /// The region that last defined each variable, by id: the unit a substituted value is shown in.
+    definers: std::collections::HashMap<String, String>,
 }
 
 impl Worksheet {
@@ -268,6 +285,7 @@ impl Worksheet {
             units: UnitRegistry::new(),
             settings,
             globals: Rc::new(Env::new()),
+            definers: Default::default(),
         }
     }
 
@@ -369,6 +387,9 @@ impl Worksheet {
         if self.settings.working_units {
             self.show_in_working_units(regions, &parsed, &mut out);
         }
+        if out.iter().any(|o| !o.captured.is_empty()) {
+            self.substitute_values(regions, &parsed, &mut out);
+        }
         out
     }
 
@@ -420,14 +441,14 @@ impl Worksheet {
         }
     }
 
-    /// Re-display results in the units the author typed: first those of the definitions
-    /// the result depends on (nearest first), then the document's, most used first.
-    fn show_in_working_units(
+    /// The units each region is written with, the names it reads, and the document's units, most
+    /// used first (ties in order of appearance): what results in working units are chosen from.
+    fn unit_use(
         &self,
         regions: &[MathInput],
         parsed: &[std::result::Result<Expr, quire_ast::ParseError>],
-        out: &mut [Outcome],
-    ) {
+        out: &[Outcome],
+    ) -> UnitUse {
         // units written in each region, and the names each region reads
         let mut own: Vec<Vec<String>> = Vec::with_capacity(regions.len());
         let mut reads: Vec<Vec<String>> = Vec::with_capacity(regions.len());
@@ -461,19 +482,85 @@ impl Worksheet {
             own.push(u);
             reads.push(n);
         }
-        let usable =
-            |name: &str| self.units.lookup(name).filter(|u| u.offset == 0.0 && !u.dim.is_dimensionless());
-        // document-wide preference: most used first, ties in order of appearance
-        let mut counts: Vec<(&str, usize)> = Vec::new();
+        let mut counts: Vec<(String, usize)> = Vec::new();
         for n in own.iter().flatten() {
-            match counts.iter_mut().find(|(m, _)| *m == n) {
+            match counts.iter_mut().find(|(m, _)| m == n) {
                 Some((_, c)) => *c += 1,
-                None => counts.push((n, 1)),
+                None => counts.push((n.clone(), 1)),
             }
         }
         counts.sort_by_key(|c| std::cmp::Reverse(c.1));
-        let mut defined: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+        UnitUse { own, reads, counts }
+    }
+
+    /// The units region `i`'s result may be shown in, best first: those it is written with, then
+    /// those of the definitions it reads (nearest first, a definition's result unit before the
+    /// units it is written with), then the document's. `defined`: the region that defines each
+    /// name, as far as `i`.
+    fn vocab(
+        &self,
+        use_: &UnitUse,
+        regions: &[MathInput],
+        i: usize,
+        defined: &HashMap<String, usize>,
+    ) -> Vec<WorkingUnit> {
+        let usable =
+            |name: &str| self.units.lookup(name).filter(|u| u.offset == 0.0 && !u.dim.is_dimensionless());
+        let (own, reads) = (&use_.own, &use_.reads);
         let no_names: Vec<String> = Vec::new();
+        // breadth-first through the definitions this result reads; a unit a definition
+        // is shown in (`σ` in MPa) comes before the units it is written with
+        let mut order: Vec<&str> = own.get(i).unwrap_or(&no_names).iter().map(String::as_str).collect();
+        let mut seen = vec![i];
+        let mut frontier: Vec<usize> = Vec::new();
+        for n in reads.get(i).into_iter().flatten() {
+            if let Some(&d) = defined.get(n.as_str())
+                && !seen.contains(&d)
+            {
+                seen.push(d);
+                frontier.push(d);
+            }
+        }
+        while !frontier.is_empty() {
+            let mut next = Vec::new();
+            for d in frontier {
+                order.extend(regions.get(d).and_then(|r| r.display.unit.as_deref()));
+                order.extend(own.get(d).into_iter().flatten().map(String::as_str));
+                for n in reads.get(d).into_iter().flatten() {
+                    if let Some(&e) = defined.get(n.as_str())
+                        && !seen.contains(&e)
+                        && e < d
+                    {
+                        seen.push(e);
+                        next.push(e);
+                    }
+                }
+            }
+            frontier = next;
+        }
+        order.extend(use_.counts.iter().map(|(n, _)| n.as_str()));
+        let mut vocab: Vec<WorkingUnit> = Vec::new();
+        for name in order {
+            if vocab.iter().any(|w| w.name == name) {
+                continue;
+            }
+            if let Some(unit) = usable(name) {
+                vocab.push(WorkingUnit { name: name.to_string(), unit });
+            }
+        }
+        vocab
+    }
+
+    /// Re-display results in the units the author typed: first those of the definitions
+    /// the result depends on (nearest first), then the document's, most used first.
+    fn show_in_working_units(
+        &self,
+        regions: &[MathInput],
+        parsed: &[std::result::Result<Expr, quire_ast::ParseError>],
+        out: &mut [Outcome],
+    ) {
+        let use_ = self.unit_use(regions, parsed, out);
+        let mut defined: HashMap<String, usize> = HashMap::new();
         for (i, (r, o)) in regions.iter().zip(out.iter_mut()).enumerate() {
             if let Some(name) = &o.defines {
                 // `f(x)` defines f; `v[i]` defines v
@@ -487,46 +574,7 @@ impl Worksheet {
             {
                 continue;
             }
-            // breadth-first through the definitions this result reads; a unit a definition
-            // is shown in (`σ` in MPa) comes before the units it is written with
-            let mut order: Vec<&str> = own.get(i).unwrap_or(&no_names).iter().map(String::as_str).collect();
-            let mut seen = vec![i];
-            let mut frontier: Vec<usize> = Vec::new();
-            for n in reads.get(i).into_iter().flatten() {
-                if let Some(&d) = defined.get(n.as_str())
-                    && !seen.contains(&d)
-                {
-                    seen.push(d);
-                    frontier.push(d);
-                }
-            }
-            while !frontier.is_empty() {
-                let mut next = Vec::new();
-                for d in frontier {
-                    order.extend(regions.get(d).and_then(|r| r.display.unit.as_deref()));
-                    order.extend(own.get(d).into_iter().flatten().map(String::as_str));
-                    for n in reads.get(d).into_iter().flatten() {
-                        if let Some(&e) = defined.get(n.as_str())
-                            && !seen.contains(&e)
-                            && e < d
-                        {
-                            seen.push(e);
-                            next.push(e);
-                        }
-                    }
-                }
-                frontier = next;
-            }
-            order.extend(counts.iter().map(|(n, _)| *n));
-            let mut vocab: Vec<WorkingUnit> = Vec::new();
-            for name in order {
-                if vocab.iter().any(|w| w.name == name) {
-                    continue;
-                }
-                if let Some(unit) = usable(name) {
-                    vocab.push(WorkingUnit { name: name.to_string(), unit });
-                }
-            }
+            let vocab = self.vocab(&use_, regions, i, &defined);
             if let Some(p) = &r.plot {
                 let pick = |dim: quire_units::Dim| {
                     crate::format::working_unit(dim, &vocab).map(|(_, text)| text.replace('\'', ""))
@@ -551,6 +599,73 @@ impl Worksheet {
             {
                 o.shown = Some(text);
             }
+        }
+    }
+
+    /// Lines shown with their values substituted (`DisplaySpec::substitute`): each variable the
+    /// line captured, written as its own line shows it (its result unit, or the units the
+    /// document shows results in), or, where that line shows no result, in the units its
+    /// definition is written in; with the substituted line's decimals (`substitute.rs` has the
+    /// rules).
+    fn substitute_values(
+        &self,
+        regions: &[MathInput],
+        parsed: &[std::result::Result<Expr, quire_ast::ParseError>],
+        out: &mut [Outcome],
+    ) {
+        let index: HashMap<&str, usize> =
+            regions.iter().enumerate().map(|(i, r)| (r.id.as_str(), i)).collect();
+        let wanted: HashSet<usize> = out
+            .iter()
+            .flat_map(|o| &o.captured)
+            .filter_map(|c| c.definer.as_deref().and_then(|id| index.get(id).copied()))
+            .collect();
+        // the units each defining line shows its value in, worked out where it stands
+        let use_ = self.unit_use(regions, parsed, out);
+        let mut vocab_at: HashMap<usize, Vec<WorkingUnit>> = HashMap::new();
+        let mut defined: HashMap<String, usize> = HashMap::new();
+        for (i, o) in out.iter().enumerate() {
+            if let Some(name) = &o.defines {
+                let key = name.split('(').next().unwrap_or(name);
+                defined.insert(key.to_string(), i);
+            }
+            if wanted.contains(&i) {
+                vocab_at.insert(i, self.vocab(&use_, regions, i, &defined));
+            }
+        }
+        let shows: Vec<bool> = out.iter().zip(regions).map(|(o, r)| r.show && o.shown.is_some()).collect();
+        // a line that shows no result: its value in the units it is written with, as in a
+        // document whose results are in working units
+        let written = DisplaySettings { working_units: true, ..self.settings.clone() };
+        let none: Vec<WorkingUnit> = Vec::new();
+        for (i, o) in out.iter_mut().enumerate() {
+            let captured = std::mem::take(&mut o.captured);
+            if captured.is_empty() || o.error.is_some() || o.shown.is_none() || o.check.is_some() {
+                continue;
+            }
+            let Some(Ok(line)) = parsed.get(i) else { continue };
+            let decimals = regions.get(i).and_then(|r| r.display.decimals);
+            let texts: Vec<(String, String)> = captured
+                .iter()
+                .filter_map(|c| {
+                    let d = c.definer.as_deref().and_then(|id| index.get(id).copied());
+                    let spec = DisplaySpec {
+                        unit: d.and_then(|d| regions.get(d)).and_then(|r| r.display.unit.clone()),
+                        decimals,
+                        substitute: false,
+                    };
+                    let shown_there = d.is_some_and(|d| shows.get(d) == Some(&true));
+                    let settings = if shown_there { &self.settings } else { &written };
+                    let vocab = d.and_then(|d| vocab_at.get(&d)).unwrap_or(&none);
+                    let text = if spec.unit.is_some() {
+                        crate::format::format_shown(&c.value, &spec, settings, &self.units)
+                    } else {
+                        format_value_in(&c.value, &spec, settings, &self.units, vocab)
+                    };
+                    text.ok().map(|t| (c.name.clone(), t))
+                })
+                .collect();
+            o.substituted = crate::substitute::substituted(line, &texts);
         }
     }
 
@@ -935,6 +1050,9 @@ impl Worksheet {
         self.used_units.clear();
         self.used_constants.clear();
         self.used_shadowing.clear();
+        if r.display.substitute && r.show {
+            out.captured = crate::substitute::capture(e, &self.globals, &self.definers);
+        }
         let result = match e {
             Expr::Define { lhs, rhs, .. } => self.define(&mut out, lhs, rhs),
             _ => self.eval(e).map(Some),
@@ -974,6 +1092,11 @@ impl Worksheet {
                     out.check = Some(q.v != 0.0);
                 }
                 out.value = Some(v);
+                if let (Some(name), Expr::Define { lhs, .. }) = (&out.defines, e)
+                    && matches!(**lhs, Expr::Ident(_) | Expr::Index(..))
+                {
+                    self.definers.insert(name.clone(), r.id.clone());
+                }
             }
             Err(err) if r.show && self.symbolic_call(&mut out, e, &err) => {}
             Err(err) => {
@@ -1639,7 +1762,7 @@ mod tests {
             table("u", "check", &[&["=loads!C3", "=IF(A1 < 40 kN, \"OK\", \"NO\")"]]),
             table("v", "bad", &[&["=1/0", "=A1"]]),
             MathInput {
-                display: DisplaySpec { unit: Some("MPa".into()), decimals: None },
+                display: DisplaySpec { unit: Some("MPa".into()), ..DisplaySpec::default() },
                 ..math("c", "σ := 2 kN/(10 cm^2)")
             },
             table("w", "uses", &[&["=σ", "=σ*2"]]),
@@ -1997,7 +2120,7 @@ mod tests {
                 id: "b".into(),
                 expr: "2 'tf".into(),
                 show: true,
-                display: DisplaySpec { unit: Some("kN".into()), decimals: Some(3) },
+                display: DisplaySpec { unit: Some("kN".into()), decimals: Some(3), ..DisplaySpec::default() },
                 table: None,
                 plot: None,
                 symbolic: false,
@@ -2019,7 +2142,7 @@ mod tests {
                 id: i.to_string(),
                 expr: l.to_string(),
                 show: true,
-                display: DisplaySpec { unit: Some(unit.into()), decimals: None },
+                display: DisplaySpec { unit: Some(unit.into()), ..DisplaySpec::default() },
                 table: None,
                 plot: None,
                 symbolic: false,
@@ -2272,5 +2395,154 @@ mod tests {
                 Some("5 'm^2"),
             ]
         );
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Show all with values (`DisplaySpec::substitute`, docs/02-file-format.md §4.2)
+    // -----------------------------------------------------------------------------------------
+
+    /// Lines as typed in the app: a trailing ` =` shows the result, a leading `>` shows it with
+    /// the values substituted; `@n` at the end sets the line's decimals.
+    fn substituted_lines(lines: &[&str], settings: DisplaySettings) -> Vec<Outcome> {
+        let regions: Vec<MathInput> = lines
+            .iter()
+            .enumerate()
+            .map(|(i, l)| {
+                let (l, decimals) = match l.rsplit_once(" @") {
+                    Some((rest, d)) => (rest, d.parse().ok()),
+                    None => (*l, None),
+                };
+                let substitute = l.starts_with('>');
+                let l = l.trim_start_matches('>').trim();
+                let show = l.ends_with(" =") || substitute;
+                MathInput {
+                    id: i.to_string(),
+                    expr: l.trim_end_matches(" =").to_string(),
+                    show,
+                    display: DisplaySpec { decimals, substitute, ..DisplaySpec::default() },
+                    table: None,
+                    plot: None,
+                    symbolic: false,
+                    solve: None,
+                }
+            })
+            .collect();
+        Worksheet::new(settings).run(&regions)
+    }
+
+    fn substituted(lines: &[&str]) -> Vec<Option<String>> {
+        let working = DisplaySettings { working_units: true, ..Default::default() };
+        substituted_lines(lines, working).iter().map(|o| o.substituted.as_ref().map(print)).collect()
+    }
+
+    #[test]
+    fn substituted_scalars_carry_their_units() {
+        let working = DisplaySettings { working_units: true, ..Default::default() };
+        let out = substituted_lines(&["A := 20 mm", "B := 20 mm", "> C := A*B"], working);
+        assert_eq!(out[2].substituted.as_ref().map(print).as_deref(), Some("(20 'mm)*(20 'mm)"));
+        assert_eq!(out[2].shown.as_deref(), Some("400 'mm^2"));
+        // in an SI document too, a value goes in as its definition is written
+        let out = substituted_lines(&["A := 20 mm", "B := 20 mm", "> C := A*B"], DisplaySettings::default());
+        assert_eq!(out[2].substituted.as_ref().map(print).as_deref(), Some("(20 'mm)*(20 'mm)"));
+        assert_eq!(out[2].shown.as_deref(), Some("0.0004 'm^2"));
+    }
+
+    #[test]
+    fn substituted_values_are_shown_as_their_own_lines_show_them() {
+        // F's line shows it in kN: it goes in in kN
+        let regions = vec![
+            MathInput {
+                id: "f".into(),
+                expr: "F := 1000 N".into(),
+                show: true,
+                display: DisplaySpec { unit: Some("kN".into()), ..DisplaySpec::default() },
+                table: None,
+                plot: None,
+                symbolic: false,
+                solve: None,
+            },
+            MathInput {
+                id: "m".into(),
+                expr: "M := F*2 m".into(),
+                show: true,
+                display: DisplaySpec { substitute: true, ..DisplaySpec::default() },
+                table: None,
+                plot: None,
+                symbolic: false,
+                solve: None,
+            },
+        ];
+        let out = Worksheet::new(DisplaySettings { working_units: true, ..Default::default() }).run(&regions);
+        assert_eq!(out[1].substituted.as_ref().map(print).as_deref(), Some("(1 'kN)*2 m"));
+    }
+
+    #[test]
+    fn substituted_formulas_keep_their_structure_and_brackets() {
+        let s = substituted(&["q := 12 kN/m", "L := 6 m", "> M := q*L^2/8", "> V := -q*L/2 + q*L"]);
+        assert_eq!(s[2].as_deref(), Some("(12 'kN/'m)*(6 'm)^2/8"));
+        assert_eq!(s[3].as_deref(), Some("-(12 'kN/'m)*(6 'm)/2 + (12 'kN/'m)*(6 'm)"));
+        let s = substituted(&["a := 3", "b := -2", "> c := (a + b)^2 - b"]);
+        assert_eq!(s[2].as_deref(), Some("(3 + (-2))^2 - (-2)"));
+    }
+
+    #[test]
+    fn substituted_functions_keep_their_names() {
+        let s = substituted(&["f(x) := 2*x", "A := 20 mm", "α := 0.5", "> f(A) + A", "> sin(α)*A"]);
+        assert_eq!(s[3].as_deref(), Some("f(20 'mm) + 20 'mm"));
+        assert_eq!(s[4].as_deref(), Some("sin(0.5)*(20 'mm)"));
+    }
+
+    #[test]
+    fn substituted_constants_stay_symbols() {
+        let s = substituted(&["M := 10 kg", "r := 2 m", "> F := M*g", "> A := π*r^2"]);
+        assert_eq!(s[2].as_deref(), Some("(10 'kg)*g"));
+        assert_eq!(s[3].as_deref(), Some("π*(2 'm)^2"));
+    }
+
+    #[test]
+    fn substituted_matrices_only_when_small() {
+        let s = substituted(&[
+            "v := [1; 2; 3]",
+            "M := [1, 2, 3; 4, 5, 6; 7, 8, 9]",
+            "w := [1; 2; 3; 4; 5]",
+            "> u := 2*v",
+            "> N := 2*M",
+            "> x := 2*w",
+        ]);
+        assert_eq!(crate::substitute::MAX_ELEMENTS, 4);
+        assert_eq!(s[3].as_deref(), Some("2*[1; 2; 3]"));
+        assert_eq!(s[4], None, "a 3×3 matrix keeps its name");
+        assert_eq!(s[5], None, "a vector of 5 keeps its name");
+    }
+
+    #[test]
+    fn substituted_values_follow_the_lines_decimals() {
+        let s = substituted(&["x := 1.23456", "> y := 2*x @2", "> z := 2*x"]);
+        assert_eq!(s[1].as_deref(), Some("2*1.23"));
+        assert_eq!(s[2].as_deref(), Some("2*1.2346"), "the document's 4 decimals");
+    }
+
+    #[test]
+    fn nothing_is_substituted_on_an_error_a_lone_name_or_a_bound_name() {
+        let s = substituted(&[
+            "A := 20 mm",
+            "> B := A + 1 s",
+            "> C := A",
+            "> D := sum(i*A, i, 1, 3)",
+            "> E := 2*B",
+            "> 5 mm*2",
+        ]);
+        assert_eq!(s[1], None, "the line has an error");
+        assert_eq!(s[2], None, "a lone name would repeat the result");
+        assert_eq!(s[3].as_deref(), Some("sum(i*(20 'mm), i, 1, 3)"));
+        assert_eq!(s[4], None, "B failed: E fails too");
+        assert_eq!(s[5], None, "nothing to put in");
+    }
+
+    #[test]
+    fn a_redefined_variable_goes_in_with_its_value_above_the_line() {
+        let s = substituted(&["x := 2", "> x := x + 1", "> y := x*2"]);
+        assert_eq!(s[1].as_deref(), Some("2 + 1"));
+        assert_eq!(s[2].as_deref(), Some("3*2"));
     }
 }

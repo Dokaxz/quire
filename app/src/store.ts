@@ -163,9 +163,27 @@ export const undoDepth = () => ({ steps: undoStack.length, chars: undoChars });
 
 /** Apply a change to the document; with `history`, it can be undone. */
 export function mutate(fn: (d: Doc) => void, history = true) {
-  if (history) checkpoint();
+  if (history) {
+    checkpoint();
+    // the next edit: growth pushes again (see `displayChange`)
+    displayQuiet = null;
+  }
   setState("doc", produce(fn));
   touch();
+}
+
+/**
+ * Math regions whose result display just changed (#188), or "all" for the document's default:
+ * the room they take changes, but a display is how the page draws a line, not an edit of the
+ * page, so they never push what is below them (`settleGrowth`), which could change the order
+ * the document is worked out in. Until the next edit.
+ */
+let displayQuiet: Set<string> | "all" | null = null;
+
+/** Change result displays (`fn`, one undo step) without moving any region for the room they take. */
+export function displayChange(fn: (d: Doc) => void, ids: string[] | "all") {
+  mutate(fn);
+  displayQuiet = ids === "all" ? "all" : new Set(ids);
 }
 
 function restore(json: string) {
@@ -1641,6 +1659,12 @@ function settleGrowth() {
   if (!grown.size) return;
   for (const id of grown.keys()) settled.set(id, now[id]);
   if (!edited) return;
+  // a line whose result display just changed takes its new room where it stands (`displayChange`)
+  const quiet = displayQuiet;
+  if (quiet)
+    for (const id of [...grown.keys()])
+      if (quiet === "all" ? layout().byId.get(id)?.region.kind === "math" : quiet.has(id)) grown.delete(id);
+  if (!grown.size) return;
   const changes = pushBelow(unwrap(state.doc).regions, now, widths, grown, state.caret);
   const caret = changes.get(CARET_ID)?.at;
   changes.delete(CARET_ID);

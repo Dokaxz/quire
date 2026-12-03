@@ -30,6 +30,16 @@ import {
 } from "./clipboard";
 import { closeMenu, type MenuItems, setRegionMenuBuilder } from "./menu";
 import type { Background } from "./pages";
+import {
+  displayLabel,
+  documentDisplay,
+  nextDisplay,
+  RESULT_DISPLAYS,
+  regionDisplay,
+  type ResultDisplay,
+  writeDisplay,
+  writeDocumentDisplay,
+} from "./resultDisplay";
 import { prefs } from "./settings";
 import {
   availableWidth,
@@ -37,6 +47,7 @@ import {
   contentBottom,
   convertRegion,
   deleteRegions,
+  displayChange,
   editText,
   findDraft,
   flash,
@@ -140,8 +151,23 @@ export function exportRegion(shown: Shown, r: Region): { html: string; text: str
     case "math": {
       const v = shown.views[r.id];
       const line = editText(r);
+      // drawn as the page draws it, its result display included (the text is the line as typed)
+      const shape = { mode: regionDisplay(state.doc, r), substituted: v?.substituted };
       const html = v?.input
-        ? mathParagraph(mathml(v.input, v.error ? null : v.result, v.units, v.constants, v.symbolic), line)
+        ? mathParagraph(
+            mathml(
+              v.input,
+              v.error ? null : v.result,
+              v.units,
+              v.constants,
+              v.symbolic,
+              {},
+              undefined,
+              undefined,
+              shape,
+            ),
+            line,
+          )
         : `<p>${escapeHtml(line)}</p>`;
       return { html, text: line };
     }
@@ -559,6 +585,63 @@ function noteItems(id: string, r: Region, addNote: () => void): MenuItems {
   ];
 }
 
+// ---------------------------------------------------------------------------
+// Result display (#188): how a math line that shows a result is drawn
+// ---------------------------------------------------------------------------
+
+/** The math regions a display command applies to: those selected, else the one being edited. */
+export function displayTargets(): string[] {
+  const ids = state.selection.length ? state.selection : state.editing ? [state.editing] : [];
+  return ids.filter((id) => layout().byId.get(id)?.region.kind === "math");
+}
+
+/** Set the display of math regions, as one undo step; `undefined` follows the document. */
+export function setResultDisplay(ids: string[], mode: ResultDisplay | undefined) {
+  if (!ids.length) return;
+  displayChange((d) => {
+    for (const id of ids) {
+      const r = findDraft(d, id);
+      if (r?.kind === "math") writeDisplay(d, r, mode);
+    }
+  }, ids);
+  const shown = mode ?? documentDisplay(state.doc);
+  flash(ids.length > 1 ? `${ids.length} formulas: ${displayLabel(shown)}` : displayLabel(shown));
+}
+
+/** Run a display command (`display_substituted`, `display_next`…) on the selected math. */
+export function runDisplayCommand(command: string): boolean {
+  const choice = RESULT_DISPLAYS.find((c) => c.command === command);
+  if (!choice && command !== "display_next") return false;
+  const ids = displayTargets();
+  if (!ids.length) {
+    flash("Select a formula first");
+    return true;
+  }
+  if (choice) setResultDisplay(ids, choice.mode);
+  else {
+    const first = layout().byId.get(ids[0])?.region;
+    if (first) setResultDisplay(ids, nextDisplay(regionDisplay(state.doc, first)));
+  }
+  return true;
+}
+
+/** The document's default display (Document Settings). */
+export function setDocumentDisplay(mode: ResultDisplay) {
+  displayChange((d) => writeDocumentDisplay(d, mode), "all");
+}
+
+/** Display ▸ the five, the regions' own checked (one mark when they all agree). */
+function displayItems(ids: string[]): MenuItems {
+  const modes = new Set(
+    ids.map((id) => layout().byId.get(id)?.region).flatMap((r) => (r ? [regionDisplay(state.doc, r)] : [])),
+  );
+  return RESULT_DISPLAYS.map((c) => ({
+    label: c.label,
+    checked: modes.size === 1 && modes.has(c.mode),
+    run: () => (closeMenu(), setResultDisplay(ids, c.mode)),
+  }));
+}
+
 function decimalsItems(id: string, r: Region): MenuItems {
   const docDecimals = (state.doc.settings as { display?: { decimals?: number } } | undefined)?.display?.decimals ?? 4;
   const current = r.display?.decimals ?? docDecimals;
@@ -656,6 +739,8 @@ export function installContextMenus(run: (command: string) => void) {
         { label: "Distribute Vertically", disabled: state.selection.length < 3, run: go("distribute_y") },
         null,
       );
+      const math = displayTargets();
+      if (math.length) items.push({ label: "Display", submenu: displayItems(math) }, null);
     } else if (r?.kind === "math") {
       const view = state.views[id];
       items.push(
@@ -678,6 +763,8 @@ export function installContextMenus(run: (command: string) => void) {
           checked: !!r.show,
           run: () => (closeMenu(), updateRegion(id, { show: r.show ? undefined : "value" })),
         },
+        // how the result shows: only for a line that shows one
+        ...(r.show ? [{ label: "Display", submenu: displayItems([id]) }] : []),
         ...(r.show === "value" ? decimalsItems(id, r) : []),
         {
           label: "Exclude from Calculation",

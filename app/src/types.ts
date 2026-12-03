@@ -55,6 +55,8 @@ export interface RegionView {
   plot?: PlotView;
   /** The result is symbolic (`→`). */
   symbolic?: boolean;
+  /** Shown with its values substituted (resultDisplay.ts): the formula with each variable's value put in. */
+  substituted?: Expr;
 }
 
 /** quire_service::Redefines: `T := 300` hides the unit tesla. */
@@ -258,7 +260,13 @@ export interface Region {
   show?: "value" | "symbolic";
   mode?: "numeric" | "symbolic";
   hideInput?: boolean;
-  display?: { unit?: string; decimals?: number; notation?: "auto" | "sci" | "eng" | "fixed" };
+  display?: {
+    unit?: string;
+    decimals?: number;
+    notation?: "auto" | "sci" | "eng" | "fixed";
+    /** How a math line that shows a result is drawn (resultDisplay.ts); unknown values read as unset. */
+    mode?: string;
+  };
   note?: string;
   /** Where `note` sits: right of the formula (default), left of it, above or below it (notePosition.ts). */
   notePosition?: "right" | "below" | "left" | "above";
@@ -318,6 +326,8 @@ export interface DocSettings {
     groupDigits?: boolean;
     fractions?: "decimal" | "fraction" | "mixed";
     decimalSeparator?: "auto" | "." | ",";
+    /** The document's result display (resultDisplay.ts). */
+    mode?: string;
     [key: string]: unknown;
   };
   calc?: { angle?: "rad" | "deg" | "grad"; precision?: "double" | "arbitrary"; [key: string]: unknown };
