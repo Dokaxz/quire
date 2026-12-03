@@ -1134,12 +1134,17 @@ export function RegionBox(props: RegionProps) {
       return remeasureCuts() || changed;
     });
   onMount(() => {
+    // measured a frame later: the store writes would resize things inside the observer's own
+    // callback ("ResizeObserver loop completed with undelivered notifications", #156)
+    let frame = 0;
     const ro = new ResizeObserver(() => {
-      measure();
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
     });
     ro.observe(el);
     measurers.add(measure);
     onCleanup(() => {
+      cancelAnimationFrame(frame);
       measurers.delete(measure);
       ro.disconnect();
       if (untrack(() => cuts[r().id])) setCuts(r().id, undefined);

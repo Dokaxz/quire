@@ -817,11 +817,19 @@ export function FormatBar() {
     if (next.join() !== hidden().join()) setHidden(next);
   };
   onMount(() => {
-    const ro = new ResizeObserver(fit);
+    // fitted a frame later, outside the observer's callback (no "loop completed" warning, #156)
+    let frame = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(fit);
+    });
     ro.observe(bar.parentElement!);
     // web fonts change the widths once they load
     void document.fonts.ready.then(fit);
-    onCleanup(() => ro.disconnect());
+    onCleanup(() => {
+      cancelAnimationFrame(frame);
+      ro.disconnect();
+    });
   });
   // what applies changed: fit the new groups once they are drawn
   createEffect(
