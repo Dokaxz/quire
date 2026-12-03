@@ -6350,3 +6350,54 @@ body.resizing-sidebar {
 .app.printing .asunit {
   background-image: none !important;
 }
+
+/* The page view is wider than the window: a thin overlay scrollbar, shown on hover and while panning */
+.hscroll {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 14px;
+  z-index: 30;
+  pointer-events: none;
+}
+
+.hscroll-thumb {
+  position: absolute;
+  bottom: 3px;
+  height: 7px;
+  border-radius: 4px;
+  /* the paper is white in both themes, the surround is light or dark: a grey with a pale ring shows on all */
+  background: rgba(82, 88, 99, 0.8);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6);
+  opacity: 0;
+  pointer-events: auto;
+  cursor: default;
+  transition:
+    opacity 200ms ease,
+    height 120ms ease;
+}
+
+.viewport:hover .hscroll-thumb,
+.hscroll.active .hscroll-thumb,
+.hscroll-thumb:active {
+  opacity: 1;
+}
+
+.hscroll-thumb:hover,
+.hscroll-thumb:active {
+  height: 10px;
+  background: rgba(55, 60, 70, 0.95);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hscroll-thumb {
+    transition: none;
+  }
+}
+
+@media print {
+  .hscroll {
+    display: none;
+  }
+}
