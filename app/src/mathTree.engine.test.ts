@@ -412,7 +412,6 @@ describe.skipIf(!haveEngine)("against the engine", { timeout: 120_000 }, () => {
     const STARTS = ["‸", "x ‸$a/b$ y", "The moment $M := q*L^2/8$‸ at *midspan*.", "$a$$b$‸ and `code`"];
     const runs = Number(env.env.INLINE_RUNS ?? 300);
     let formulasSeen = 0;
-    let misread = 0;
     for (let run = 0; run < runs; run++) {
       const sim = new InlineSim(STARTS[run % STARTS.length]);
       for (let k = 0; k < 30; k++) {
@@ -440,11 +439,7 @@ describe.skipIf(!haveEngine)("against the engine", { timeout: 120_000 }, () => {
         d.forEach((p) => out.push(p.textContent.replace(/\s+/g, " ").replace(/…/g, "...").trim()));
         return out.filter(Boolean);
       };
-      // jotdown reads an escaped `*` or `_` right after a closing backtick (`` `x`\*$`y`\* ``) as
-      // emphasis: a parser bug that code spans have as well, apart from this work. Its formulas
-      // still read alike (above); only the text's marks differ.
-      if (/`\\[*_]/.test(djot)) misread++;
-      else expect(text(back), where).toEqual(text(sim.state.doc));
+      expect(text(back), where).toEqual(text(sim.state.doc));
       // and the engine evaluates each of them, numbered in order
       const doc = { format: "quire/1", regions: [{ id: "t", kind: "text", at: [0, 0], text: djot }] };
       const rep = call<{ regions: { id: string }[]; html: Record<string, string> }>("report", { doc });
@@ -460,8 +455,7 @@ describe.skipIf(!haveEngine)("against the engine", { timeout: 120_000 }, () => {
       expect(shows, where).toEqual(exprs.map((x) => splitShow(x).show));
     }
     console.info(
-      `inline: ${runs} sequences of 30 keys over text and formulas, ${formulasSeen} formulas, all read back ` +
-        `(the text of ${misread} not compared: jotdown's escape after a backtick)`,
+      `inline: ${runs} sequences of 30 keys over text and formulas, ${formulasSeen} formulas, all read back, text included`,
     );
     expect(formulasSeen).toBeGreaterThan(runs / 2);
   });
