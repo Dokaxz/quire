@@ -23,7 +23,7 @@ import { naturalKeys } from "./naturalKeys";
 import { mathml } from "./math";
 import { drawLine, textMathml } from "./mathDraw";
 import { InlineSim } from "./inlineSim";
-import { parseEditable } from "./richtext";
+import { parseEditable, schema, toDjot } from "./richtext";
 
 interface Fs {
   existsSync(p: string): boolean;
@@ -390,6 +390,92 @@ describe.skipIf(!haveEngine)("against the engine", { timeout: 120_000 }, () => {
     console.info(report(`inline math in text (${IN_REPO.length} documents)`, t));
     expect(t.failures).toEqual([]);
     expect(t.formulas - t.unparsed).toBeGreaterThan(3);
+  });
+
+  test("text typed at a line's start that Djot would read as block syntax comes back as typed", () => {
+    // what Djot reads as a block start: bullets, ordered markers, divs, rules, headings, quotes,
+    // tables, footnotes, fences, definitions, with and without spaces before them
+    const starts = [
+      "+ x",
+      "- x",
+      "-",
+      "+",
+      "* x",
+      "1. x",
+      "1) x",
+      "(1) x",
+      "a. x",
+      "A) x",
+      "iv. x",
+      "(i) x",
+      "12.",
+      ":",
+      ": x",
+      "::: x",
+      ":::",
+      "---",
+      "- - -",
+      "***",
+      "# x",
+      "## x",
+      "> x",
+      "| x |",
+      "|---|",
+      "[^1]: x",
+      "```",
+      "``` js",
+      "~~~",
+      "{.a}",
+      "^ x",
+      "$$",
+      "% x",
+      "= x",
+      "<a>",
+      "- [ ] x",
+      "-- x",
+      "1.x",
+      "+x",
+      "a.b",
+    ];
+    const bad: string[] = [];
+    const { hard_break } = schema.nodes;
+    const doc = (...lines: string[]) =>
+      schema.node(
+        "doc",
+        null,
+        schema.node(
+          "paragraph",
+          null,
+          lines.flatMap((l, i) => [...(i ? [hard_break.create()] : []), schema.text(l)]),
+        ),
+      );
+    const words = (d: ReturnType<typeof doc>) => {
+      const out: string[] = [];
+      // (a line break is "\n"; Djot ignores the spaces around it)
+      d.forEach((p) =>
+        out.push(
+          p
+            .textBetween(0, p.content.size, "\n", "\n")
+            .replace(/[ \t]*\n[ \t]*/g, "\n")
+            .replace(/…/g, "...")
+            // (dashes become en and em dashes: typography, not block syntax)
+            .replace(/[-–—]+/g, "-")
+            .trim(),
+        ),
+      );
+      return out.filter(Boolean);
+    };
+    for (const st of starts) {
+      for (const lead of ["", " ", "   "]) {
+        for (const d of [doc(lead + st), doc("before", lead + st), doc(lead + st, "after"), doc("x", lead + st, "y")]) {
+          const djot = toDjot(d);
+          const back = parseEditable(call<string>("djot_html", { src: djot })).doc;
+          if (JSON.stringify(words(back)) !== JSON.stringify(words(d)) || back.childCount !== d.childCount)
+            bad.push(`${JSON.stringify(words(d))} -> ${JSON.stringify(djot)} -> ${JSON.stringify(words(back))}`);
+        }
+      }
+    }
+    expect(bad).toEqual([]);
   });
 
   test("random keys across text and inline formulas always leave Djot the engine reads as the paragraphs say", () => {

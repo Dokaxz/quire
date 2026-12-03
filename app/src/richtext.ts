@@ -345,22 +345,37 @@ function inlineNode(child: PMNode): string {
   return child.isText ? wrapMarks(child.text ?? "", child) : "";
 }
 
-/** Make literal what Djot would read as the start of another block (a list, a div, a rule). */
+/** Marks where a line of a paragraph starts, for `literalStart`. */
+const LINE = "\u0001";
+
+/**
+ * Make literal what Djot would read as the start of another block (a list, a div, a rule) at
+ * the start of each line: `text` is `LINE`-marked where a line begins, outside any link. Spaces
+ * before the marker don't matter to Djot, so they are skipped. (`#`, `>`, `|`, `[`, `{`, `` ` ``,
+ * `~`, `^` and `*` are always escaped, which covers headings, quotes, tables, footnotes and
+ * fences.)
+ */
 function literalStart(text: string): string {
   return text
-    .replace(
-      /^(\(?)(\d+|[a-zA-Z]|[ivxlcdmIVXLCDM]+)([.)])(?=\s|$)/,
-      (_, open, n, delim) => `${open ? "\\(" : ""}${n}\\${delim}`,
+    .split(LINE)
+    .map((line) =>
+      line
+        .replace(
+          /^(\s*)(\(?)(\d+|[a-zA-Z]|[ivxlcdmIVXLCDM]+)([.)])(?=\s|$)/,
+          (_, sp, open, n, delim) => `${sp}${open ? "\\(" : ""}${n}\\${delim}`,
+        )
+        .replace(/^(\s*)([-+])(?=\s|$)/, "$1\\$2")
+        .replace(/^(\s*):(?=:*(\s|$))/, "$1\\:")
+        .replace(/^(\s*)-(?=(\s*-){2,}\s*(\n|$))/, "$1\\-"),
     )
-    .replace(/^([-+])(?=\s|$)/, "\\$1")
-    .replace(/^:(?=:*(\s|$))/, "\\:")
-    .replace(/^-(?=(\s*-){2,}\s*(\n|$))/, "\\-");
+    .join("");
 }
 
 function inline(node: PMNode): string {
-  let out = "";
+  let out = LINE;
   let link: Mark | null = null;
   let text = "";
+  let afterBreak = false;
   const flush = () => {
     out += link ? `[${text}](${linkDest(String(link.attrs.href))})` : text;
     text = "";
@@ -371,7 +386,9 @@ function inline(node: PMNode): string {
       flush();
       link = l;
     }
+    if (afterBreak && !link) text += LINE;
     text += inlineNode(child);
+    afterBreak = child.type === N.hard_break;
   });
   flush();
   return literalStart(out);
