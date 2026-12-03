@@ -2,8 +2,10 @@
 // Headings (numbered as the document numbers them), captioned figures and tables, and checks;
 // a click or Enter reveals and selects the region, and the entry for the part in view is marked.
 import "./outline.css";
-import { createMemo, createRoot, createSignal, Index, Show } from "solid-js";
+import { createMemo, createRoot, createSignal, For, Index, Show } from "solid-js";
 import { checks, failing, regionOf, tableName } from "./checks";
+import { mathml } from "./math";
+import { spokenExpr } from "./speech";
 import { captionPrefix, headingOf, textOf } from "./Region";
 import { layout, revealRegion, state } from "./store";
 
@@ -19,7 +21,9 @@ interface Entry {
   number: string;
   /** Checks: the verdict, and the formula under a note. */
   pass?: boolean;
-  sub?: string;
+  /** Checks: the formula typeset (MathML), and in words for a screen reader. */
+  math?: string;
+  spoken?: string;
 }
 
 const sameEntries = (a: Entry[], b: Entry[]) =>
@@ -31,7 +35,8 @@ const sameEntries = (a: Entry[], b: Entry[]) =>
       e.level === b[i].level &&
       e.number === b[i].number &&
       e.pass === b[i].pass &&
-      e.sub === b[i].sub,
+      e.math === b[i].math &&
+      e.spoken === b[i].spoken,
   );
 
 // the layout changes with every height measured: parse a region's HTML only when it changes
@@ -97,10 +102,31 @@ const checkEntries = createRoot(() =>
     (): Entry[] =>
       checks().map((c) => {
         const r = regionOf(c.id);
-        const expr = String(r?.expr ?? "").trim();
+        const v = state.views[c.id];
         const note = !c.cell && r?.note ? String(r.note).trim() : "";
-        const label = c.cell && r ? `${tableName(r)} · ${c.row || `row ${c.cell[0] + 1}`}` : note || expr || "Check";
-        return { id: c.id, label, level: 1, number: "", pass: c.pass, sub: note && expr ? expr : undefined };
+        if (c.cell && r) {
+          return {
+            id: c.id,
+            label: `${tableName(r)} · ${c.row || `row ${c.cell[0] + 1}`}`,
+            level: 1,
+            number: "",
+            pass: c.pass,
+          };
+        }
+        // the comparison itself, typeset as the page's Summary of Checks does
+        const input = v?.input?.t === "Define" ? v.input.c.rhs : v?.input;
+        const math = input ? mathml(input, null, v!.units, v!.constants) : undefined;
+        const spoken = input ? spokenExpr(input, v!.units, v!.constants) : undefined;
+        const expr = String(r?.expr ?? "").trim();
+        return {
+          id: c.id,
+          label: note || (math ? "" : expr || "Check"),
+          level: 1,
+          number: "",
+          pass: c.pass,
+          math,
+          spoken,
+        };
       }),
     [],
     { equals: sameEntries },
@@ -200,9 +226,12 @@ function Tree(props: { tab: Tab }) {
               <span class="ol-num">{`${e().number} `}</span>
             </Show>
             <span class="ol-text">
-              <span class="ol-label">{`${e().label} `}</span>
-              <Show when={e().sub}>
-                <span class="ol-sub">{e().sub}</span>
+              <Show when={e().label}>
+                <span class="ol-label">{`${e().label} `}</span>
+              </Show>
+              <Show when={e().math}>
+                <span class="ol-math" aria-hidden="true" innerHTML={e().math} />
+                <span class="sr-only">{e().spoken}</span>
               </Show>
             </span>
           </li>
@@ -213,7 +242,12 @@ function Tree(props: { tab: Tab }) {
 }
 
 /** What the sidebar shows when no notebook is open, with the notebook actions as its footer. */
-export function DocumentOutline(props: { onNew: () => void; onOpen: () => void }) {
+export function DocumentOutline(props: {
+  onNew: () => void;
+  onOpen: () => void;
+  recent: { path: string; name: string }[];
+  onRecent: (path: string) => void;
+}) {
   const empty = () => !countOf("headings") && !countOf("figures") && !countOf("checks");
   const onTabKeys = (e: KeyboardEvent) => {
     const to = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
@@ -267,6 +301,16 @@ export function DocumentOutline(props: { onNew: () => void; onOpen: () => void }
         <button class="nb-new" onClick={props.onOpen}>
           Open Notebook…
         </button>
+        <Show when={props.recent.length}>
+          <p class="ol-recent-head">Recent</p>
+          <For each={props.recent}>
+            {(r) => (
+              <button class="nb-new" title={r.path} onClick={() => props.onRecent(r.path)}>
+                {r.name}
+              </button>
+            )}
+          </For>
+        </Show>
       </div>
     </>
   );

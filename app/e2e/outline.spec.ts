@@ -53,6 +53,9 @@ test("figures and tables, and checks with their notes, have their own lists", as
   const failing = items(page).filter({ hasText: "total deflection" });
   await expect(failing).toHaveAccessibleName(/^Fails: total deflection/);
   await expect(failing.locator(".ol-verdict")).toContainText("✗");
+  // the formula is typeset (real subscripts), and read out in words, not as MathML
+  await expect(failing.locator(".ol-math math msub").first()).toBeVisible();
+  await expect(failing).toHaveAccessibleName(/less than or equal|at most|≤/i);
   await expect(items(page).filter({ hasText: "bending, 6.2.5(1)" })).toHaveAccessibleName(/^Passes: bending/);
   await expect(items(page).filter({ hasText: "bending, 6.2.5(1)" }).locator(".ol-verdict")).toContainText("✓");
 });

@@ -960,7 +960,16 @@ export function Sidebar(props: { collapsed?: boolean }) {
       </div>
       <Show
         when={nb.book}
-        fallback={<DocumentOutline onNew={() => void newNotebookDialog()} onOpen={() => void openNotebookDialog()} />}
+        fallback={
+          <DocumentOutline
+            onNew={() => void newNotebookDialog()}
+            onOpen={() => void openNotebookDialog()}
+            recent={recentNotebooks()
+              .slice(0, 3)
+              .map((path) => ({ path, name: folderName(path) }))}
+            onRecent={(path) => void openRecentNotebook(path)}
+          />
+        }
       >
         {(book) => (
           <>
