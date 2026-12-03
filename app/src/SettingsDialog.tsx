@@ -5,6 +5,7 @@ import { directPdf } from "./export";
 import { Check, Field, LANGS, Num, Section, Select, Text } from "./Inspector";
 import {
   type CanvasPattern,
+  type MathEditor,
   type Prefs,
   prefs,
   resetPrefs,
@@ -77,7 +78,20 @@ function Dialog() {
           </Section>
           <Section title="Editing">
             <Check checked={prefs.latex} label="LaTeX shortcuts (\alpha → α)" onChange={toggle("latex")} />
-            <Check checked={prefs.mathInPlace} label="Edit math in place (preview)" onChange={toggle("mathInPlace")} />
+            <Field label="Math editor">
+              <Select<MathEditor>
+                value={prefs.mathEditor}
+                options={[
+                  ["inPlace", "In place (typeset)"],
+                  ["linear", "Text line (classic)"],
+                ]}
+                onChange={(v) => setPref("mathEditor", v)}
+              />
+            </Field>
+            <p class="settings-note">
+              In place types into the typeset formula itself. The classic editor, a line of text under the formula, is
+              still here if you prefer it.
+            </p>
             <Check checked={prefs.nameNotes} label="Flag ambiguous names" onChange={toggle("nameNotes")} />
             <Check checked={prefs.tooltips} label="Unit and constant tooltips" onChange={toggle("tooltips")} />
             <Check

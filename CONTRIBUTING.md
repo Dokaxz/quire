@@ -28,7 +28,7 @@ If something here is unclear or out of date, fixing it is a welcome first contri
 
 ## Getting set up
 
-You need [rustup](https://rustup.rs) and Node 22. `rust-toolchain.toml` picks the Rust version, with clippy, rustfmt and the WebAssembly target (for the web version); rustup installs it the first time you run `cargo` here. The code also builds with Rust 1.90 (`rust-version` in `Cargo.toml`), which CI checks. For the desktop app, also the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system.
+You need [rustup](https://rustup.rs) and Node 22. `rust-toolchain.toml` picks the Rust version, with clippy, rustfmt and the WebAssembly target (for the web version); rustup installs it the first time you run `cargo` here. The code also builds with Rust 1.94 (`rust-version` in `Cargo.toml`), which CI checks. For the desktop app, also the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system.
 
 ```bash
 npm --prefix app ci

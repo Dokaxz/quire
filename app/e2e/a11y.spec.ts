@@ -2,6 +2,7 @@
 // flows a person without a mouse depends on.
 import { expect, type Page, test } from "@playwright/test";
 import { audit } from "./axe";
+import { classicMath } from "./prefs";
 
 const blankButton = (page: Page) => page.getByRole("button", { name: /Blank document/ });
 
@@ -88,6 +89,10 @@ test.describe("keyboard", () => {
   });
 
   test("insert a symbol from the Symbols gallery, and Esc returns to the button", async ({ page }) => {
+    await classicMath(page);
+    await page.reload(); // the page was already open when the preference was set
+    await expect(blankButton(page)).toBeFocused();
+    await page.keyboard.press("Enter");
     // math typed, then F6 away from it: still selected, so the format bar offers its galleries
     await page.keyboard.type("a:=1");
     // F6 from the page: the toolbar (its first control is the sidebar button), then the format bar
@@ -163,6 +168,10 @@ test.describe("keyboard", () => {
   });
 
   test("the result of math just edited is spoken once, when it is worked out", async ({ page }) => {
+    await classicMath(page);
+    await page.reload(); // the page was already open when the preference was set
+    await expect(blankButton(page)).toBeFocused();
+    await page.keyboard.press("Enter");
     // everything the polite and assertive live regions say, in order
     await page.evaluate(() => {
       const heard: string[] = [];
@@ -205,6 +214,10 @@ test.describe("keyboard", () => {
   });
 
   test("Tab after leaving a region goes on from that region", async ({ page }) => {
+    await classicMath(page);
+    await page.reload(); // the page was already open when the preference was set
+    await expect(blankButton(page)).toBeFocused();
+    await page.keyboard.press("Enter");
     await page.mouse.click(700, 250);
     for (const line of ["a:=1", "b:=2", "c:=3"]) {
       await page.keyboard.type(line);

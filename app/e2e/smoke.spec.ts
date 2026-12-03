@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { classicMath } from "./prefs";
 
 const regions = (page: Page) => page.locator(".region");
 
@@ -107,6 +108,7 @@ test("a word followed by a space becomes text", async ({ page }) => {
 });
 
 test("nothing typed right after a region starts is lost, with results slow to come", async ({ page }) => {
+  await classicMath(page);
   // a busy machine: each evaluation answers late, so typing runs ahead of the results
   await page.route("**/api/report", async (route) => {
     await new Promise((r) => setTimeout(r, 150));
@@ -166,7 +168,9 @@ test("a change upstream updates results below", async ({ page }) => {
   await typeLines(page, "L:=2 m", "A:=L*3=");
   await expect(regions(page).nth(1)).toContainText(/=6\s*m$/);
   await regions(page).first().dblclick();
-  await page.keyboard.press("ControlOrMeta+a");
+  // the test browser says it is a Mac, so the formula's Select All is ⌘A wherever the tests run
+  // (CI is Linux, where ControlOrMeta is Ctrl, and Ctrl+A on a Mac goes to the line's start)
+  await page.keyboard.press("Meta+a");
   await page.keyboard.type("L:=5 m");
   await page.keyboard.press("Escape");
   await expect(regions(page).nth(1)).toContainText(/=15\s*m$/);

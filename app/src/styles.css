@@ -2875,6 +2875,13 @@ ms.str {
   background: var(--button-hover);
 }
 
+.settings-note {
+  margin: 0 0 6px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted, #888);
+}
+
 .settings-body {
   overflow-y: auto;
   padding-bottom: 14px;

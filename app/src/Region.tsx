@@ -109,7 +109,7 @@ function fillInlineMath(el: HTMLElement) {
     span.title = v?.error ?? "";
     // in place, a formula asking for a result it has none for keeps its `= □`, as its editor draws
     // it (MathInText.tsx): starting to edit the text moves nothing
-    const show = prefs.mathInPlace ? ((span.dataset.show ?? null) as "value" | "symbolic" | null) : null;
+    const show = prefs.mathEditor === "inPlace" ? ((span.dataset.show ?? null) as "value" | "symbolic" | null) : null;
     span.innerHTML = v?.input ? textMathml({ ...v, input: v.input }, show) : `<code class="raw">?</code>`;
     // read as words, not as the MathML
     if (v?.input) span.setAttribute("aria-label", spokenMath(v.input, v.result, v.units, v.constants, v.symbolic));
@@ -253,8 +253,9 @@ function RichTextEditor(props: { p: Placed; style: Record<string, string | undef
     if (state.editing !== id) return;
     view = createEditor(host, html ?? { text: src }, {
       region: id,
-      // Settings ▸ Editing ▸ Edit math in place: inline math typed into as it is drawn
-      formula: prefs.mathInPlace ? (node, v, getPos, host) => new MathInText(node, v, getPos, host) : undefined,
+      // Settings ▸ Editing ▸ Math editor (in place): inline math typed into as it is drawn
+      formula:
+        prefs.mathEditor === "inPlace" ? (node, v, getPos, host) => new MathInText(node, v, getPos, host) : undefined,
       onChange: (djot) => setLive(id, djot),
       onExit: (below) => (below ? commitBelow(id) : commitEditing()),
       onKey: (v, e) => {
@@ -340,8 +341,8 @@ function MathBody(props: { r: Region; noteWidth: () => number }) {
         )
       : null;
   };
-  // Settings ▸ Editing ▸ Edit math in place: the formula itself is the editor (MathInPlace.tsx)
-  const inPlace = createMemo(() => editing() && untrack(() => prefs.mathInPlace));
+  // Settings ▸ Editing ▸ Math editor (in place): the formula itself is the editor (MathInPlace.tsx)
+  const inPlace = createMemo(() => editing() && untrack(() => prefs.mathEditor === "inPlace"));
   const said = () => {
     const v = view();
     return {

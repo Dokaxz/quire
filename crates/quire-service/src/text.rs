@@ -5,14 +5,64 @@ use std::borrow::Cow;
 
 use jotdown::{AttributeKind, Attributes, Container, Event};
 
-/// Earlier versions wrote text colours unquoted (`[x]{color=#c00}`), which Djot does not
-/// accept as an attribute value; quote them so those documents keep their colours.
+/// What every Djot parse of a text region goes through first: legacy colours get their quotes
+/// ([`quote_colors_at`]) and an escape right after a closing backtick is made to hold
+/// ([`protect_escapes`]).
 pub(crate) fn quote_colors(src: &str) -> Cow<'_, str> {
-    quote_colors_at(src, &mut Vec::new())
+    prepare(src, &mut Vec::new())
 }
 
-/// [`quote_colors`], noting where each added quote landed in the result, so that offsets
+/// [`quote_colors`], noting where each added byte landed in the result, so that offsets
 /// into it can be mapped back to the source.
+fn prepare<'a>(src: &'a str, added: &mut Vec<usize>) -> Cow<'a, str> {
+    let quoted = quote_colors_at(src, added);
+    let at = escapes_after_verbatim(&quoted);
+    if at.is_empty() {
+        return quoted;
+    }
+    let mut out = String::with_capacity(quoted.len() + 2 * at.len());
+    let mut from = 0;
+    for (k, &p) in at.iter().enumerate() {
+        out.push_str(&quoted[from..p]);
+        added.extend([p + 2 * k, p + 2 * k + 1]);
+        out.push_str("{}");
+        from = p;
+    }
+    out.push_str(&quoted[from..]);
+    // the bytes noted earlier moved right by the `{}` pairs inserted before them
+    let shift = |q: &mut usize| *q += 2 * at.partition_point(|&p| p <= *q);
+    let first_new = added.len() - 2 * at.len();
+    added[..first_new].iter_mut().for_each(shift);
+    added.sort_unstable();
+    Cow::Owned(out)
+}
+
+/// Where a `\` escape directly follows the closing backtick of inline math or a code span.
+///
+/// jotdown 0.10 reads such an escape as plain text: after the closing backtick it peeks at the
+/// next token (for a `{=format}` suffix) while its lexer still treats the input as verbatim,
+/// where a backslash is not an escape. The punctuation it escapes is then taken as markup, so
+/// `` $`x`\*$`y`\* `` gives emphasis between the two formulas instead of two asterisks.
+/// An empty attribute list after the backtick (`` `x`{}\* ``) makes it lex the escape properly
+/// and renders the same. Not reported upstream yet; drop this once a jotdown release fixes it.
+fn escapes_after_verbatim(src: &str) -> Vec<usize> {
+    if !src.contains("`\\") {
+        return Vec::new();
+    }
+    let bytes = src.as_bytes();
+    jotdown::Parser::new(src)
+        .into_offset_iter()
+        .filter(|(e, _)| matches!(e, Event::End(Container::Verbatim | Container::Math { .. })))
+        .map(|(_, range)| range.end)
+        .filter(|&end| {
+            bytes.get(end) == Some(&b'\\')
+                && bytes.get(end + 1).is_some_and(|c| c.is_ascii_whitespace() || c.is_ascii_punctuation())
+        })
+        .collect()
+}
+
+/// Earlier versions wrote text colours unquoted (`[x]{color=#c00}`), which Djot does not
+/// accept as an attribute value; quote them so those documents keep their colours.
 fn quote_colors_at<'a>(src: &'a str, added: &mut Vec<usize>) -> Cow<'a, str> {
     if !src.contains("color=#") {
         return Cow::Borrowed(src);
@@ -95,7 +145,7 @@ pub fn inline_math(src: &str) -> Vec<String> {
 /// Everything else is kept byte for byte.
 pub fn rewrite_inline_math(src: &str, mut f: impl FnMut(usize, &str) -> Option<String>) -> String {
     let mut added = Vec::new();
-    let prepared = quote_colors_at(src, &mut added);
+    let prepared = prepare(src, &mut added);
     let original = |at: usize| at - added.partition_point(|&q| q < at);
     let mut spans: Vec<(usize, usize, String)> = Vec::new();
     let mut open: Option<(usize, String)> = None;
@@ -146,7 +196,7 @@ pub fn render_djot(src: &str) -> String {
 pub fn render_djot_editable(src: &str) -> String {
     let src = without_nul(src);
     let mut added = Vec::new();
-    let prepared = quote_colors_at(&src, &mut added);
+    let prepared = prepare(&src, &mut added);
     // an offset into `prepared`, in `src`: without the quotes added to legacy colours
     let original = |at: usize| at - added.partition_point(|&q| q < at);
     let blocks = top_level_blocks(&prepared);
@@ -582,5 +632,42 @@ mod tests {
         }
         assert!(editable.contains(r##"<span class="u" color="#c00">x</span>"##), "{editable}");
         assert_eq!(sources(&editable).concat(), src, "the source survives untouched");
+    }
+
+    /// jotdown 0.10 reads `\*` right after a closing backtick as emphasis (see
+    /// `escapes_after_verbatim`); text keeps the literal character, as everywhere else.
+    #[test]
+    fn an_escape_after_inline_math_or_code_is_the_literal_character() {
+        let cases = [
+            ("$`x`\\*$`y`\\*", "<p>MATH*MATH*</p>\n"),
+            ("$`x`\\_$`y`\\_", "<p>MATH_MATH_</p>\n"),
+            ("`a`\\*b`c`\\*", "<p><code>a</code>*b<code>c</code>*</p>\n"),
+            ("`a`\\_b`c`\\_", "<p><code>a</code>_b<code>c</code>_</p>\n"),
+            ("$`x`\\*", "<p>MATH*</p>\n"),
+            ("$`x`\\* and more *text*", "<p>MATH* and more <strong>text</strong></p>\n"),
+            ("$`x`\\*$`y`\\*\n\nnext _para_", "<p>MATH*MATH*</p>\n<p>next <em>para</em></p>\n"),
+            // a real emphasis around them still works
+            ("*a $`x`\\* b*", "<p><strong>a MATH* b</strong></p>\n"),
+            // already protected, or no escape at all: untouched
+            ("`a`{}\\*b`c`{}\\*", "<p><code>a</code>*b<code>c</code>*</p>\n"),
+            ("`a`\\x `b`", "<p><code>a</code>\\x <code>b</code></p>\n"),
+        ];
+        for (src, want) in cases {
+            let plain = render_djot(src)
+                .replace(r#"<span class="math inline">\(x\)</span>"#, "MATH")
+                .replace(r#"<span class="math inline">\(y\)</span>"#, "MATH");
+            assert_eq!(plain, want, "{src:?}");
+            let mut live = super::render_djot_with_math(src, "r");
+            while let Some(i) = live.find("<span class=\"qmath\"") {
+                let end = i + live[i..].find("</span>").unwrap_or(0) + "</span>".len();
+                live.replace_range(i..end, "MATH");
+            }
+            assert_eq!(live, want, "with math: {src:?}");
+            // the editor sees the same text, and keeps the source as written
+            let editable = render_djot_editable(src);
+            assert!(!editable.contains("<strong>") || want.contains("<strong>"), "{editable}");
+            assert!(!editable.contains("<em>") || want.contains("<em>"), "{editable}");
+            assert_eq!(sources(&editable).concat(), src, "the source survives untouched");
+        }
     }
 }

@@ -27,3 +27,13 @@ updates:
     groups:
       npm:
         patterns: ["*"]
+    ignore:
+      # solid-js 2.0 is a rewrite of the UI framework: a planned migration, not a routine bump.
+      # Minor and patch releases of 1.x still arrive.
+      - dependency-name: solid-js
+        update-types: ["version-update:semver-major"]
+      # prosemirror-view 1.43 rewrote its mouse and key handling: in the e2e suite Cmd+Up no longer
+      # reaches the start of the text, and a click on a link inside the editor selects a word.
+      # Held at 1.42 until the editor is checked against the new input handling.
+      - dependency-name: prosemirror-view
+        versions: [">=1.43.0"]

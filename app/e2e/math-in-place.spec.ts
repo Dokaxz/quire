@@ -5,13 +5,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { audit } from "./axe";
 
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => {
-    const prefs = JSON.parse(localStorage.getItem("quire.prefs") ?? "{}");
-    localStorage.setItem("quire.prefs", JSON.stringify({ ...prefs, mathInPlace: true }));
-  });
-});
-
 async function blank(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: /Blank document/ }).click();
@@ -229,4 +222,37 @@ test("Esc ends the edit without the formula moving: before, during and after", a
   await expect(editing(page)).toHaveCount(0);
   expect(await box(math)).toEqual(before);
   expect((await stored(page))[2]).toBe("M := q*L^2/8 + sqrt(L)");
+});
+
+test("a fresh profile edits formulas in place", async ({ page }) => {
+  await blank(page);
+  await page.keyboard.type("a:=1");
+  await expect(editing(page)).toHaveCount(1);
+  await expect(sink(page)).toBeFocused();
+  await expect(page.locator("input.math-input")).toHaveCount(0);
+});
+
+test("Settings ▸ Editing ▸ Math editor ▸ Text line gives the classic editor, and keeps it after a reload", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.keyboard.press("ControlOrMeta+,");
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  await expect(dialog.getByLabel("Math editor")).toHaveValue("inPlace");
+  await dialog.getByLabel("Math editor").selectOption("linear");
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await blank(page);
+  await page.keyboard.type("a:=1");
+  await expect(page.locator("input.math-input")).toHaveValue("a:=1");
+  await expect(sink(page)).toHaveCount(0);
+  // and back
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("ControlOrMeta+,");
+  await dialog.getByLabel("Math editor").selectOption("inPlace");
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await blank(page);
+  await page.keyboard.type("b:=2");
+  await expect(editing(page)).toHaveCount(1);
 });
