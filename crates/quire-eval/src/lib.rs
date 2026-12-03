@@ -7,6 +7,7 @@
 
 mod budget;
 mod builtins;
+mod choice;
 mod constants;
 mod error;
 mod format;
@@ -28,6 +29,7 @@ mod unit_names;
 mod value;
 mod worksheet;
 
+pub use choice::{ChoiceInput, ChoiceOption, ChoiceOutcome, ChoiceSource};
 pub use constants::{CONSTANTS, Constant, constant};
 pub use error::{EvalError, Result};
 pub use format::{

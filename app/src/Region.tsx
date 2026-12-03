@@ -1,3 +1,4 @@
+import { ChoiceBody, openChoice } from "./Choice";
 import { MathEditor } from "./MathEditor";
 import { MathInPlace } from "./MathInPlace";
 import { MathInText } from "./MathInText";
@@ -1195,7 +1196,8 @@ export function RegionBox(props: RegionProps) {
         left: `${placed().left}px`,
         top: `${placed().top}px`,
         display: placed().hidden ? "none" : undefined,
-        "font-size": r().kind === "math" ? pt(r().style?.size, mathSize(state.doc)) : undefined,
+        "font-size":
+          r().kind === "math" || r().kind === "choice" ? pt(r().style?.size, mathSize(state.doc)) : undefined,
         "clip-path": clip(),
         ...printedHeight(),
       }}
@@ -1223,13 +1225,15 @@ export function RegionBox(props: RegionProps) {
         props.onDragStart(r().id, e);
       }}
       onDblClick={(e) =>
-        r().kind === "table"
-          ? editTableAt(r().id, [e.clientX, e.clientY])
-          : r().kind === "plot2d"
-            ? editPlot(r().id)
-            : r().kind === "plot3d"
-              ? editPlot3d(r().id)
-              : startEditing(r().id, [e.clientX, e.clientY])
+        r().kind === "choice"
+          ? openChoice(r().id)
+          : r().kind === "table"
+            ? editTableAt(r().id, [e.clientX, e.clientY])
+            : r().kind === "plot2d"
+              ? editPlot(r().id)
+              : r().kind === "plot3d"
+                ? editPlot3d(r().id)
+                : startEditing(r().id, [e.clientX, e.clientY])
       }
       onContextMenu={(e) => {
         e.preventDefault();
@@ -1265,6 +1269,9 @@ export function RegionBox(props: RegionProps) {
         </Match>
         <Match when={r().kind === "solve"}>
           <SolveBody r={r()} />
+        </Match>
+        <Match when={r().kind === "choice"}>
+          <ChoiceBody r={r()} />
         </Match>
         <Match when={r().kind === "toc" && r().of === "checks"}>
           <ChecksBody p={placed()} />

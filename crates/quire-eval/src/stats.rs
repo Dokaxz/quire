@@ -371,6 +371,7 @@ pub(crate) mod tests {
                 plot: None,
                 symbolic: false,
                 solve: None,
+                choice: None,
             })
             .collect();
         Worksheet::new(DisplaySettings::default())

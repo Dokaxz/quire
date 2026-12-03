@@ -29,7 +29,7 @@ enum Kind {
     Expr { text: String, locals: Vec<String> },
     /// Inline math number `index` in a text region's Djot `source`.
     Inline { source: String, index: usize, text: String },
-    /// A table that defines a variable.
+    /// A name defined without an expression: a named table, or the variables of a choice.
     Table { name: String },
 }
 
@@ -154,6 +154,24 @@ fn slots(doc: &Document) -> Vec<Slot> {
                 }
                 if three && series.is_empty() {
                     plot_slots(&id, "", &r.extra, true, &locals, &mut out);
+                }
+            }
+            // a choice's written options (they define nothing), then the names it defines
+            "choice" => {
+                let options = r.extra.get("options").and_then(Json::as_array).cloned().unwrap_or_default();
+                for (i, option) in options.iter().enumerate() {
+                    if let Some(text) = option.as_str() {
+                        let kind = Kind::Expr { text: text.to_string(), locals: Vec::new() };
+                        out.push(Slot { id: id.clone(), pointer: format!("/options/{i}"), kind });
+                    }
+                }
+                for key in ["name", "index"] {
+                    if let Some(name) =
+                        r.extra.get(key).and_then(Json::as_str).map(str::trim).filter(|n| !n.is_empty())
+                    {
+                        let kind = Kind::Table { name: name.to_string() };
+                        out.push(Slot { id: id.clone(), pointer: String::new(), kind });
+                    }
                 }
             }
             // a solve block's lines, in the order they run (`math_inputs`)

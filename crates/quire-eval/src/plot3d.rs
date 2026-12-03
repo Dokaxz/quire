@@ -318,6 +318,7 @@ mod tests {
             plot: None,
             symbolic: false,
             solve: None,
+            choice: None,
         }
     }
 
