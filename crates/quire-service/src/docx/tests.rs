@@ -541,6 +541,45 @@ fn documents_without_a_typography_keep_arial_at_10_pt() -> TestResult {
 }
 
 #[test]
+fn bundled_faces_become_word_fonts_and_system_fonts_pass_through() -> TestResult {
+    for (font, word, line) in [
+        ("Quire Sans", "Calibri", "256"),
+        ("Quire Text", "Cambria", "266"),
+        ("Arial", "Arial", "266"),
+        ("Times New Roman", "Times New Roman", "266"),
+    ] {
+        let doc = small_document(serde_json::json!({ "typography": 2, "body": { "font": font } }));
+        let files = unpack(&crate::export_docx(&doc, &DocxOptions::default(), None)?)?;
+        let styles = text(&files, "word/styles.xml")?;
+        assert!(
+            styles.contains(&format!(
+                "<w:rFonts w:ascii=\"{word}\" w:hAnsi=\"{word}\" w:eastAsia=\"{word}\" w:cs=\"{word}\"/>"
+            )),
+            "{font}: {styles}"
+        );
+        assert!(styles.contains(&format!("w:line=\"{line}\"")), "{font}: {styles}");
+        assert!(!styles.contains("Quire Sans") && !styles.contains("Quire Text"), "{font}: {styles}");
+        // math stays in Cambria Math beside any of them
+        assert!(text(&files, "word/document.xml")?.contains("<w:rFonts w:ascii=\"Cambria Math\""));
+    }
+    // a region's own font and a span's in the text are mapped alike
+    let doc = serde_json::json!({
+        "format": "quire/1",
+        "styles": { "typography": 2 },
+        "regions": [
+            {"id": "a", "kind": "text", "text": "Plain", "style": { "font": "Quire Sans" }, "at": [0, 0]},
+            {"id": "b", "kind": "text", "text": "[Span]{font=\"Quire Sans\"} and [own]{font=Verdana}", "at": [0, 40]}
+        ]
+    });
+    let files = unpack(&crate::export_docx(&doc, &DocxOptions::default(), None)?)?;
+    let body = text(&files, "word/document.xml")?;
+    assert!(!body.contains("Quire Sans"), "{body}");
+    assert!(body.contains("w:ascii=\"Calibri\""), "{body}");
+    assert!(body.contains("w:ascii=\"Verdana\""), "{body}");
+    Ok(())
+}
+
+#[test]
 fn a_note_goes_on_the_side_of_its_formula_that_the_document_says() -> TestResult {
     // (side, whether the note comes first, whether it shares the formula's paragraph)
     for (side, first, same) in [

@@ -2,7 +2,8 @@
 import { onCleanup, onMount, Show } from "solid-js";
 import { useModal } from "./a11y";
 import { directPdf } from "./export";
-import { Check, Field, LANGS, Num, Section, Select, Text } from "./Inspector";
+import { Check, Field, FontPicker, LANGS, Num, Section, Select } from "./Inspector";
+import { presetOf } from "./typography";
 import {
   type CanvasPattern,
   type MathEditor,
@@ -132,29 +133,27 @@ function Dialog() {
                 />
               </Field>
             </div>
+            {/* stored as before: "" for the default face, else the family's name */}
+            <FontPicker value={prefs.font} onChange={(v) => setPref("font", presetOf(v) === "serif" ? "" : v)} />
             <div class="insp-row">
-              <Field label="Text font">
-                <Text value={prefs.font} placeholder="Quire Text" onCommit={(v) => setPref("font", v)} />
-              </Field>
               <Field label="Size (pt)">
                 <Num
                   value={prefs.size || undefined}
                   placeholder="10.5"
+                  step={0.5}
                   onCommit={(v) => setPref("size", v && v > 0 ? v : 0)}
                 />
               </Field>
-            </div>
-            <div class="insp-row">
               <Field label="Decimals">
                 <Num
                   value={prefs.decimals}
                   onCommit={(v) => setPref("decimals", v === undefined ? 4 : Math.max(0, Math.min(15, v)))}
                 />
               </Field>
-              <Field label="Language">
-                <Select value={prefs.lang} options={[["", "System"], ...LANGS]} onChange={(v) => setPref("lang", v)} />
-              </Field>
             </div>
+            <Field label="Language">
+              <Select value={prefs.lang} options={[["", "System"], ...LANGS]} onChange={(v) => setPref("lang", v)} />
+            </Field>
           </Section>
           <button class="insp-link" onClick={resetPrefs}>
             Restore defaults

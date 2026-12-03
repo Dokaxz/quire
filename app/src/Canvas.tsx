@@ -15,7 +15,7 @@ import { focusPlot3d } from "./Plot3D";
 import { Sheet } from "./Sheet";
 import { welcomeOpen } from "./Welcome";
 import { prefs } from "./settings";
-import { bodySize, typeset } from "./typography";
+import { bodySize, docFontStack, mathFontStack, typeset } from "./typography";
 import {
   checkpoint,
   commitEditing,
@@ -944,7 +944,15 @@ export function Canvas() {
       <div
         class="scene"
         classList={{ typeset: typeset(state.doc) }}
-        style={{ ...sceneStyle(), "--doc-size": `${bodySize(state.doc)}pt` }}
+        style={{
+          ...sceneStyle(),
+          "--doc-size": `${bodySize(state.doc)}pt`,
+          // the document's face, when it chooses one: text, notes, captions, tables, contents,
+          // headers and footers, and plot labels all read it (typography.ts)
+          "--doc-font": docFontStack(state.doc),
+          "--plot-font": docFontStack(state.doc),
+          "--math-font": mathFontStack(state.doc),
+        }}
       >
         <Show when={guidesShown()}>
           {/* on screen only: hidden while printing, and not part of the document */}

@@ -340,3 +340,88 @@ fn the_pdf_is_printed_at_the_page_views_size() -> TestResult {
     assert!(lowest < margin + 40.0, "the lowest text on page 1 is {lowest:.1} pt from the foot");
     Ok(())
 }
+
+/// Every font the PDF embeds: its name (without the subset tag), its subtype, the kind of font
+/// file (FontFile2 is TrueType outlines) and that file's size in bytes. Printed as `pdffonts` would.
+fn fonts(doc: &Document) -> TestResult<Vec<(String, String, String, usize)>> {
+    let mut found = Vec::new();
+    for object in doc.objects.values() {
+        let Ok(dict) = object.as_dict() else { continue };
+        if dict.get(b"Type").and_then(Object::as_name).ok() != Some(b"Font".as_slice()) {
+            continue;
+        }
+        let name = |d: &Dictionary| {
+            d.get(b"BaseFont").and_then(Object::as_name).map(|n| String::from_utf8_lossy(n).into_owned())
+        };
+        let Ok(base) = name(dict) else { continue };
+        let subtype = String::from_utf8_lossy(dict.get(b"Subtype").and_then(Object::as_name).unwrap_or(b"?"))
+            .into_owned();
+        // a composite (Type0) font keeps its descriptor on its descendant
+        let descendant = dict
+            .get(b"DescendantFonts")
+            .and_then(Object::as_array)
+            .ok()
+            .and_then(|a| a.first())
+            .and_then(|o| doc.dereference(o).ok())
+            .and_then(|(_, o)| o.as_dict().ok());
+        let descriptor = descendant
+            .unwrap_or(dict)
+            .get(b"FontDescriptor")
+            .ok()
+            .and_then(|o| doc.dereference(o).ok())
+            .and_then(|(_, o)| o.as_dict().ok());
+        let mut file = ("none".to_string(), 0);
+        for kind in [b"FontFile2".as_slice(), b"FontFile3", b"FontFile"] {
+            if let Some(stream) = descriptor
+                .and_then(|d| d.get(kind).ok())
+                .and_then(|o| doc.dereference(o).ok())
+                .and_then(|(_, o)| o.as_stream().ok())
+            {
+                let len = stream.decompressed_content().map(|c| c.len()).unwrap_or(stream.content.len());
+                file = (String::from_utf8_lossy(kind).into_owned(), len);
+            }
+        }
+        let base = base.split_once('+').map_or(base.as_str(), |(_, n)| n).to_string();
+        found.push((base, subtype, file.0, file.1));
+    }
+    found.sort();
+    Ok(found)
+}
+
+/// A document set in Quire Sans (the Sans preset) embeds the sans in every style it uses, as
+/// small TrueType subsets, and no Quire Text: the export waits for the faces the document chose.
+#[test]
+#[ignore = "drives the desktop app; see the module comment"]
+fn a_sans_document_embeds_small_truetype_subsets_of_quire_sans() -> TestResult {
+    let dir = std::env::temp_dir().join(format!("quire-sans-{}", std::process::id()));
+    let input = dir.join("sans.quire");
+    std::fs::create_dir_all(&input)?;
+    let json = concat!(
+        r#"{"format":"quire/1","meta":{"title":"Sans"},"styles":{"typography":2,"body":{"font":"Quire Sans"}},"#,
+        r#""page":{"view":"pages","paper":"A4","header":{"left":"{title}","right":"Page {page}"}},"regions":["#,
+        r##"{"id":"h","kind":"text","at":[0,0],"text":"# Loads"},"##,
+        r#"{"id":"p","kind":"text","at":[0,40],"text":"The beam carries _a uniform load_, *checked* to *_EN 1993-1-1_*."},"#,
+        r#"{"id":"q","kind":"math","at":[0,90],"expr":"q := 12 'kN/'m","note":"dead load"},"#,
+        r#"{"id":"t","kind":"table","at":[0,140],"header":{"row":true},"rows":[["Load","Value"],["Dead","4.5 kN/m"]],"caption":{"text":"Design loads"}}"#,
+        "]}"
+    );
+    std::fs::write(input.join("document.json"), json)?;
+    let doc = export(&input, "sans");
+    std::fs::remove_dir_all(&dir).ok();
+    let fonts = fonts(&doc?)?;
+    for (name, subtype, file, len) in &fonts {
+        eprintln!("{name:<32} {subtype:<10} {file:<10} {len:>7} bytes");
+    }
+    let sans: Vec<_> = fonts.iter().filter(|f| f.0.starts_with("QuireSans-")).collect();
+    let styles: std::collections::BTreeSet<&str> = sans.iter().map(|f| f.0.as_str()).collect();
+    for style in ["QuireSans-Regular", "QuireSans-Italic", "QuireSans-Bold", "QuireSans-BoldItalic"] {
+        assert!(styles.contains(style), "{style} embedded: {fonts:?}");
+    }
+    for (name, _, file, len) in &sans {
+        assert_eq!(file, "FontFile2", "{name} as TrueType outlines");
+        assert!(*len < 40_000, "{name} is a subset, {len} bytes");
+    }
+    assert!(fonts.iter().any(|f| f.0.starts_with("QuireMath")), "the math in Quire Math: {fonts:?}");
+    assert!(!fonts.iter().any(|f| f.0.starts_with("QuireText")), "no serif text: {fonts:?}");
+    Ok(())
+}
