@@ -1,15 +1,16 @@
 import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
 import { arrowFocus, fromKeyboard } from "./a11y";
+import { Icon } from "./icons";
 import { closeMenu, type MenuItem, type MenuItems, menu } from "./menu";
 
-/** One row of a menu: its check or verdict, label and shortcut, or ▸ for a submenu. */
+/** One row of a menu: its check or verdict, label and shortcut, or a › for a submenu. */
 function Row(props: { item: MenuItem; gutter: boolean; open?: boolean; onClick: () => void; onEnter?: () => void }) {
   const item = () => props.item;
   return (
     <button
       class="cm-item"
       classList={{ open: !!props.open }}
-      role={item().checked === undefined ? "menuitem" : "menuitemcheckbox"}
+      role={item().checked === undefined ? "menuitem" : item().radio ? "menuitemradio" : "menuitemcheckbox"}
       aria-checked={item().checked === undefined ? undefined : item().checked}
       aria-haspopup={item().submenu ? "menu" : undefined}
       aria-expanded={item().submenu ? !!props.open : undefined}
@@ -34,7 +35,7 @@ function Row(props: { item: MenuItem; gutter: boolean; open?: boolean; onClick: 
         {item().label}
       </span>
       <span class="cm-shortcut" aria-hidden={item().submenu ? "true" : undefined}>
-        {item().submenu ? "▸" : (item().shortcut ?? "")}
+        {item().submenu ? <Icon name="chevronRight" size={12} class="cm-sub" /> : (item().shortcut ?? "")}
       </span>
     </button>
   );

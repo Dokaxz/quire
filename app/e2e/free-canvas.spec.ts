@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { showView } from "./view";
 
 const region = (page: Page, id: string) => page.locator(`[data-region="${id}"]`);
 
@@ -56,7 +57,7 @@ test("a title dragged far right on the canvas keeps its full width", async ({ pa
   await page.setViewportSize({ width: 1500, height: 1000 });
   await page.goto("/");
   await page.getByRole("button", { name: /Simply supported beam/ }).click();
-  await page.getByRole("button", { name: "Canvas", exact: true }).click();
+  await showView(page, "Canvas");
   const title = region(page, "bmfnru");
   await expect(title).toContainText("Simply supported steel beam");
   const before = await settled(title);
@@ -210,7 +211,7 @@ test("page guides show the printable column and page breaks, toggle, and are rem
     await page.getByRole("menuitemcheckbox", { name: /Page Guides/ }).click();
     await expect(column).toBeVisible();
     // never on the page view or on paper
-    await page.getByRole("button", { name: "Pages", exact: true }).click();
+    await showView(page, "Pages");
     await expect(column).toHaveCount(0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -225,7 +226,7 @@ test("the page view keeps what is past the printable column on the paper, withou
   try {
     await expect(region(page, "far")).toBeVisible();
     const before = await positions(page);
-    await page.getByRole("button", { name: "Pages", exact: true }).click();
+    await showView(page, "Pages");
     const sheet = await settled(page.locator(".sheet").first());
     const margin = (sheet.width * 20) / 210;
     const far = await settled(region(page, "far"));
@@ -236,7 +237,7 @@ test("the page view keeps what is past the printable column on the paper, withou
     expect(await positions(page)).toEqual(before);
     await expect(page.locator(".toolbar .title .edited")).toHaveCount(0);
     // back on the canvas it is where it was put
-    await page.getByRole("button", { name: "Canvas", exact: true }).click();
+    await showView(page, "Canvas");
     const near = await settled(region(page, "near"));
     const back = await settled(region(page, "far"));
     expect(Math.round(back.x - near.x)).toBe(900);
@@ -278,7 +279,7 @@ async function bothViews(page: Page, ids: string[]) {
     return w;
   };
   const canvas = await steady();
-  await page.getByRole("button", { name: "Pages", exact: true }).click();
+  await showView(page, "Pages");
   await expect(page.locator(".sheet").first()).toBeVisible();
   return { canvas, pages: await steady() };
 }
@@ -287,7 +288,7 @@ test("a table keeps its column widths on the canvas, as on the page", async ({ p
   await page.setViewportSize({ width: 1500, height: 1000 });
   await page.goto("/");
   await page.getByRole("button", { name: /Simply supported beam/ }).click();
-  await page.getByRole("button", { name: "Canvas", exact: true }).click();
+  await showView(page, "Canvas");
   await expect(region(page, "bmyvup").locator("table")).toBeVisible();
   // title, title block, summary of checks, design basis, a heading, L, f.y, Table 1, M.Ed, Figure 1, a heading
   const ids = [
@@ -370,7 +371,7 @@ test("a message never covers the page's pills, nor they it", async ({ page }) =>
   try {
     await expect(region(page, "far")).toBeVisible();
     // the page view's note, while "Page 1 of 2" shows as the pages scroll
-    await page.getByRole("button", { name: "Pages", exact: true }).click();
+    await showView(page, "Pages");
     const toast = page.locator(".toast");
     await expect(toast).toContainText("printable width");
     await page.mouse.move(700, 500);
@@ -387,7 +388,7 @@ test("a message never covers the page's pills, nor they it", async ({ page }) =>
     await expect.poll(async () => (await hint.boundingBox())!.y).toBeGreaterThan(lifted.y + 20);
 
     // the canvas's way back, and any other message (⇧⌘R with no text to put it in)
-    await page.getByRole("button", { name: "Canvas", exact: true }).click();
+    await showView(page, "Canvas");
     await expect(page.locator(".sheet")).toHaveCount(0);
     await settled(region(page, "near"));
     await page.mouse.move(700, 500);

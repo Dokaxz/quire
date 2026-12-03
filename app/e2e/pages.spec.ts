@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { audit } from "./axe";
+import { showView } from "./view";
 
 const sheet = (page: Page, k: number) => page.locator(".sheet").nth(k);
 
@@ -123,7 +124,7 @@ for (const scheme of ["light", "dark"] as const)
     try {
       await expect(sheet(page, 1).locator('[data-region="b"]')).toBeVisible();
       await audit(page, "page break, pages");
-      await page.getByRole("button", { name: "Canvas", exact: true }).click();
+      await showView(page, "Canvas");
       await expect(page.locator(".region.pagebreak")).toContainText("Page break");
       await audit(page, "page break, canvas");
     } finally {

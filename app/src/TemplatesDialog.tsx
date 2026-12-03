@@ -6,6 +6,7 @@ import { api, confirmDeleteTemplate, isTauri, isWeb, type TemplateInfo } from ".
 import { flash, localized, state } from "./store";
 import { TemplateThumb } from "./TemplateThumb";
 import type { Doc } from "./types";
+import { Icon } from "./icons";
 
 export const [templates, setTemplates] = createSignal<"new" | "save" | null>(null);
 
@@ -64,7 +65,7 @@ function Dialog(props: Props & { mode: "new" | "save" }) {
         <header role="none">
           <h2>{props.mode === "new" ? "New from template" : "Save as template"}</h2>
           <button class="settings-close" onClick={close} aria-label="Close">
-            ✕
+            <Icon name="close" />
           </button>
         </header>
         <Show when={props.mode === "new"} fallback={<SaveForm close={close} />}>
@@ -158,7 +159,7 @@ function Chooser(props: Props & { close: () => void }) {
                     aria-label={`Delete ${t.name}`}
                     onClick={() => void remove(t)}
                   >
-                    ✕
+                    <Icon name="close" size={12} />
                   </button>
                 </div>
               )}
