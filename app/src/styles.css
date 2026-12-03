@@ -2367,6 +2367,8 @@ ms.str {
   position: fixed;
   z-index: 100;
   min-width: 220px;
+  max-height: calc(100vh - 8px);
+  overflow-y: auto;
   padding: 5px;
   border-radius: var(--radius-menu);
   background: rgba(246, 246, 248, 0.97);
@@ -2417,6 +2419,79 @@ ms.str {
 .cm-check {
   width: 18px;
   text-align: center;
+}
+
+/* no ✓ column in a menu with nothing to check: labels sit where the highlight's padding puts them */
+.context-menu:not(.has-checks) .cm-item {
+  padding-left: 10px;
+}
+
+/* the section colours: one row of dots (Sidebar.tsx), ←/→ across them */
+.cm-dots {
+  display: flex;
+  gap: 7px;
+  padding: 5px 10px;
+}
+
+.cm-dot {
+  position: relative;
+  box-sizing: border-box;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--dot);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+
+/* "none": an empty circle with a slash */
+.cm-dot.none {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--muted);
+}
+
+.cm-dot.none::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 2px;
+  bottom: 2px;
+  width: 1.5px;
+  background: var(--muted);
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.cm-dot:hover {
+  transform: scale(1.15);
+}
+
+/* the picked one: a ring round it */
+.cm-dot.checked {
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.35),
+    0 0 0 2px var(--menu-bg, #f6f6f8),
+    0 0 0 4px var(--chrome-ink);
+}
+
+.cm-dot.none.checked {
+  box-shadow:
+    inset 0 0 0 1.5px var(--muted),
+    0 0 0 2px var(--menu-bg, #f6f6f8),
+    0 0 0 4px var(--chrome-ink);
+}
+
+.cm-dot:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+@media (prefers-color-scheme: dark) {
+  .cm-dot {
+    --menu-bg: #2c2d32;
+  }
 }
 
 /* a check's verdict in the checks menu (App.tsx) */
@@ -5929,15 +6004,6 @@ body.resizing-sidebar {
   width: 220px;
   flex: none;
   font-weight: 600;
-}
-
-.cm-swatch {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  margin-right: 8px;
-  border-radius: 3px;
-  vertical-align: -1px;
 }
 
 .app.printing .sidebar,

@@ -212,7 +212,7 @@ for (const scheme of ["light", "dark"] as const)
     await page.getByRole("button", { name: "New section" }).click();
     await name(page, "Mechanics");
     await row(page, "Mechanics, section").click({ button: "right" });
-    await page.getByRole("menuitemcheckbox", { name: "Blue" }).click();
+    await page.getByRole("menuitemradio", { name: "Blue" }).click();
     const audit = async (state: string) => {
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
       const { violations } = await new AxeBuilder({ page }).include(".sidebar").include(".toolbar").analyze();

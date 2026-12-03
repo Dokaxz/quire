@@ -3,7 +3,7 @@ import { arrowFocus, fromKeyboard } from "./a11y";
 import { closeMenu, type MenuItem, type MenuItems, menu } from "./menu";
 
 /** One row of a menu: its check or verdict, label and shortcut, or ▸ for a submenu. */
-function Row(props: { item: MenuItem; open?: boolean; onClick: () => void; onEnter?: () => void }) {
+function Row(props: { item: MenuItem; gutter: boolean; open?: boolean; onClick: () => void; onEnter?: () => void }) {
   const item = () => props.item;
   return (
     <button
@@ -18,19 +18,18 @@ function Row(props: { item: MenuItem; open?: boolean; onClick: () => void; onEnt
       onClick={() => props.onClick()}
       onPointerEnter={() => props.onEnter?.()}
     >
-      <span
-        class="cm-check"
-        classList={{ pass: item().status === true, fail: item().status === false }}
-        aria-hidden="true"
-      >
-        {item().status !== undefined ? (item().status ? "✓" : "✗") : item().checked ? "✓" : ""}
-      </span>
+      <Show when={props.gutter}>
+        <span
+          class="cm-check"
+          classList={{ pass: item().status === true, fail: item().status === false }}
+          aria-hidden="true"
+        >
+          {item().status !== undefined ? (item().status ? "✓" : "✗") : item().checked ? "✓" : ""}
+        </span>
+      </Show>
       <span class="cm-label">
         <Show when={item().status !== undefined}>
           <span class="sr-only">{item().status ? "Passes: " : "Fails: "}</span>
-        </Show>
-        <Show when={item().swatch}>
-          <span class="cm-swatch" style={{ background: item().swatch }} aria-hidden="true" />
         </Show>
         {item().label}
       </span>
@@ -41,15 +40,73 @@ function Row(props: { item: MenuItem; open?: boolean; onClick: () => void; onEnt
   );
 }
 
+/** A row of colour dots: one stop in the menu, ←/→ move across it, Enter or a click picks. */
+function Dots(props: { item: MenuItem; onEnter?: () => void }) {
+  return (
+    <div class="cm-dots" role="group" aria-label={props.item.label} onPointerEnter={() => props.onEnter?.()}>
+      <For each={props.item.dots}>
+        {(d) => (
+          <button
+            class="cm-dot"
+            classList={{ none: d.color === null, checked: d.checked }}
+            role="menuitemradio"
+            aria-checked={d.checked}
+            aria-label={d.label}
+            title={d.label}
+            tabIndex={-1}
+            style={d.color ? { "--dot": d.color } : undefined}
+            onClick={() => d.run()}
+          />
+        )}
+      </For>
+    </div>
+  );
+}
+
+/** Only menus with a checkable item (or a check's verdict) reserve the ✓ column. */
+const hasChecks = (items: MenuItems) => items.some((i) => !!i && (i.checked !== undefined || i.status !== undefined));
+
+/** The rows of a menu level, in the order the menu draws them. */
+const ROWS = ":scope > .cm-item, :scope > .cm-sep, :scope > .cm-dots";
+
+/** Keep a menu inside the window, from its real size: `left`/`top` are where it would like to be. */
+function fit(node: HTMLElement, left: number, top: number) {
+  const r = node.getBoundingClientRect();
+  node.style.left = `${Math.max(4, Math.min(left, window.innerWidth - r.width - 4))}px`;
+  node.style.top = `${Math.max(4, Math.min(top, window.innerHeight - r.height - 4))}px`;
+}
+
+/** ←/→/Home/End across a row of dots, when focus is on one. True when the key was handled. */
+function dotKey(e: KeyboardEvent): boolean {
+  const on = document.activeElement as HTMLElement | null;
+  if (!on?.classList.contains("cm-dot")) return false;
+  const dots = [...on.closest(".cm-dots")!.querySelectorAll<HTMLElement>(".cm-dot")];
+  return arrowFocus(e, dots, "horizontal");
+}
+
 export function ContextMenu() {
   let el: HTMLDivElement | undefined;
   let subEl: HTMLDivElement | undefined;
   // focus returns where it was when the menu closes (the toolbar button that opened it, say)
   let previous: HTMLElement | null = null;
   /** The open submenu: the index of its item in the menu, and where it shows. */
-  const [sub, setSub] = createSignal<{ at: number; items: MenuItems; x: number; y: number } | null>(null);
-  const enabled = (root: HTMLElement | undefined) =>
-    root ? [...root.querySelectorAll<HTMLElement>(":scope > .cm-item:not(:disabled)")] : [];
+  const [sub, setSub] = createSignal<{ at: number; items: MenuItems; box: DOMRect } | null>(null);
+  /** What ↑/↓ visit: each enabled item, and one dot per row of dots (the focused one, else the checked, else the first). */
+  const enabled = (root: HTMLElement | undefined) => {
+    const out: HTMLElement[] = [];
+    if (!root) return out;
+    for (const row of root.querySelectorAll<HTMLElement>(":scope > .cm-item:not(:disabled), :scope > .cm-dots")) {
+      if (!row.classList.contains("cm-dots")) out.push(row);
+      else {
+        const on = document.activeElement as HTMLElement | null;
+        out.push(
+          (on && row.contains(on) ? on : row.querySelector<HTMLElement>(".cm-dot.checked")) ??
+            row.querySelector<HTMLElement>(".cm-dot")!,
+        );
+      }
+    }
+    return out;
+  };
   const items = () => enabled(el);
   const subItems = () => enabled(subEl);
   createEffect(
@@ -72,23 +129,33 @@ export function ContextMenu() {
   /** Open item `at`'s submenu beside it; `focus`: its first item takes focus (from the keyboard). */
   const openSub = (at: number, focus: boolean) => {
     const item = menu()?.items[at];
-    const row = el?.querySelectorAll<HTMLElement>(":scope > .cm-item, :scope > .cm-sep")[at];
+    const row = el?.querySelectorAll<HTMLElement>(ROWS)[at];
     if (!item?.submenu || !row) return;
-    const box = row.getBoundingClientRect();
-    const width = 240;
-    const right = box.right + width < window.innerWidth;
-    setSub({
-      at,
-      items: item.submenu,
-      x: right ? box.right - 2 : Math.max(0, box.left - width + 2),
-      y: Math.min(box.top - 6, window.innerHeight - 24 * item.submenu.length - 16),
-    });
+    setSub({ at, items: item.submenu, box: row.getBoundingClientRect() });
     if (focus) queueMicrotask(() => subItems()[0]?.focus());
   };
+  // placed from their real size once drawn: the menu inside the window, the submenu on the
+  // side of its item that has room
+  createEffect(
+    on(menu, (m) => {
+      if (m) queueMicrotask(() => el && fit(el, m.x, m.y));
+    }),
+  );
+  createEffect(
+    on(sub, (s) => {
+      if (!s) return;
+      queueMicrotask(() => {
+        if (!subEl) return;
+        const w = subEl.getBoundingClientRect().width;
+        const right = s.box.right + w < window.innerWidth;
+        fit(subEl, right ? s.box.right - 2 : s.box.left - w + 2, s.box.top - 6);
+      });
+    }),
+  );
   const closeSub = () => {
     const at = sub()?.at;
     setSub(null);
-    if (at !== undefined) el?.querySelectorAll<HTMLElement>(":scope > .cm-item, :scope > .cm-sep")[at]?.focus();
+    if (at !== undefined) el?.querySelectorAll<HTMLElement>(ROWS)[at]?.focus();
   };
   const onKey = (e: KeyboardEvent) => {
     if (!menu()) return;
@@ -107,12 +174,13 @@ export function ContextMenu() {
         closeSub();
         return;
       }
-      arrowFocus(e, subItems(), "vertical");
+      if (!dotKey(e)) arrowFocus(e, subItems(), "vertical");
       return;
     }
+    if (dotKey(e)) return;
     const at = items().indexOf(document.activeElement as HTMLElement);
     if (e.key === "ArrowRight" && at >= 0) {
-      const all = [...(el?.querySelectorAll<HTMLElement>(":scope > .cm-item, :scope > .cm-sep") ?? [])];
+      const all = [...(el?.querySelectorAll<HTMLElement>(ROWS) ?? [])];
       const index = all.indexOf(items()[at]);
       if (menu()?.items[index]?.submenu) {
         e.preventDefault();
@@ -143,20 +211,21 @@ export function ContextMenu() {
           <div
             ref={el}
             class="context-menu"
+            classList={{ "has-checks": hasChecks(m().items) }}
             role="menu"
-            style={{
-              left: `${Math.min(m().x, window.innerWidth - 240)}px`,
-              top: `${Math.min(m().y, window.innerHeight - 24 * m().items.length - 16)}px`,
-            }}
+            style={{ left: `${m().x}px`, top: `${m().y}px` }}
             onContextMenu={(e) => e.preventDefault()}
           >
             <For each={m().items}>
               {(item, i) =>
                 item === null ? (
                   <div class="cm-sep" role="separator" />
+                ) : item.dots ? (
+                  <Dots item={item} onEnter={() => setSub(null)} />
                 ) : (
                   <Row
                     item={item}
+                    gutter={hasChecks(m().items)}
                     open={sub()?.at === i()}
                     onClick={() => (item.submenu ? openSub(i(), true) : item.run?.())}
                     onEnter={() => (item.submenu ? openSub(i(), false) : setSub(null))}
@@ -170,17 +239,20 @@ export function ContextMenu() {
               <div
                 ref={subEl}
                 class="context-menu"
+                classList={{ "has-checks": hasChecks(s().items) }}
                 role="menu"
                 aria-label={m().items[s().at]?.label}
-                style={{ left: `${s().x}px`, top: `${s().y}px` }}
+                style={{ left: `${s().box.right}px`, top: `${s().box.top}px` }}
                 onContextMenu={(e) => e.preventDefault()}
               >
                 <For each={s().items}>
                   {(item) =>
                     item === null ? (
                       <div class="cm-sep" role="separator" />
+                    ) : item.dots ? (
+                      <Dots item={item} />
                     ) : (
-                      <Row item={item} onClick={() => item.run?.()} />
+                      <Row item={item} gutter={hasChecks(s().items)} onClick={() => item.run?.()} />
                     )
                   }
                 </For>
