@@ -9,7 +9,7 @@ import { trace } from "./trace";
 import { fillRefs } from "./xref";
 import { fillTextFields } from "./fields";
 import { type Check, checks, failing, isComparison, mathCheck, regionOf, tableName } from "./checks";
-import { captionLabel, defaultLabel, labelKey, labelPattern } from "./labels";
+import { captionLabel, continuedLabel, defaultLabel, labelKey, labelPattern } from "./labels";
 import { openPopover } from "./Popover";
 import { Field, Text as InspText } from "./Inspector";
 import { DEFAULT_SIZE, editPlot, insertPlot, PlotBody } from "./Plot";
@@ -631,6 +631,14 @@ function TableBody(props: { p: Placed; part?: number }) {
       <Show when={r().caption?.position === "above" && !later}>
         <Caption p={props.p} />
       </Show>
+      {/* on the pages a captioned table runs on to, above its repeated header row (`Cuts.head`) */}
+      <Show when={later && continuedLabel(r(), props.p.number)}>
+        {(label) => (
+          <div class="caption caption-cont" aria-hidden="true">
+            {label()}
+          </div>
+        )}
+      </Show>
       <Show when={isSheet(r())} fallback={BoundTable()}>
         <SheetGrid p={props.p} ghostFrom={ghostFrom()} rows={later ? (span() ?? [0, 0]) : undefined} />
       </Show>
@@ -954,7 +962,7 @@ function measureCuts(el: HTMLElement, r: Region): Cuts | undefined {
     return {
       at,
       rows: starts,
-      head: Math.ceil(pad + (headEnd - top) / z),
+      head: Math.ceil(pad + (headEnd - top) / z + continuedHeight(el, r)),
       cols: [...rows[0].cells].map((td) => td.getBoundingClientRect().width / z),
     };
   }
@@ -982,6 +990,23 @@ function measureCuts(el: HTMLElement, r: Region): Cuts | undefined {
     bottom = Math.max(bottom, b);
   }
   return { at: at.filter((a, i) => a > 0 && a !== at[i - 1]), head: 0 };
+}
+
+/**
+ * How tall the "Table 3 (continued)" line is that a captioned table's later parts show above
+ * their header row: measured on a hidden copy, laid out as the parts lay it out (0 without a caption).
+ */
+function continuedHeight(el: HTMLElement, r: Region): number {
+  const figure = el.querySelector(".figure");
+  if (!r.caption || !figure) return 0;
+  const probe = document.createElement("div");
+  probe.className = "caption caption-cont";
+  probe.textContent = "Table 0 (continued)";
+  Object.assign(probe.style, { position: "absolute", visibility: "hidden" });
+  figure.prepend(probe);
+  const h = probe.getBoundingClientRect().height / (state.view.zoom || 1);
+  probe.remove();
+  return h;
 }
 
 function sameCuts(a: Cuts | undefined, b: Cuts | undefined): boolean {
@@ -1066,6 +1091,15 @@ function partPoint(e: MouseEvent, p: Placed, q: Part): [number, number] {
 const measurers = new Set<() => boolean>();
 
 /**
+ * How many elements of each region are on the page. A region that moves to another page goes
+ * from the old one before it is drawn anew on the new one: its cuts are forgotten only when no
+ * element of it is back by then. Forgetting them at once, a region shorter than a page that
+ * splits only where it starts (once its cuts are known) went back and forth between the two
+ * pages, and stayed whole on the next one.
+ */
+const mounted = new Map<string, number>();
+
+/**
  * Measure every region now (heights, widths, where it may be split), rather than when its
  * ResizeObserver next reports: a hidden window (the headless export) may report late. Whether
  * anything changed; the layout follows at once, so call again until nothing does.
@@ -1142,10 +1176,17 @@ export function RegionBox(props: RegionProps) {
     });
     ro.observe(el);
     measurers.add(measure);
+    const id = r().id;
+    mounted.set(id, (mounted.get(id) ?? 0) + 1);
     onCleanup(() => {
       measurers.delete(measure);
       ro.disconnect();
-      if (untrack(() => cuts[r().id])) setCuts(r().id, undefined);
+      const left = (mounted.get(id) ?? 1) - 1;
+      if (left > 0) mounted.set(id, left);
+      else mounted.delete(id);
+      queueMicrotask(() => {
+        if (!mounted.has(id) && untrack(() => cuts[id])) setCuts(id, undefined);
+      });
     });
   });
   // the same size can wrap differently: measure again when the view or the content changes

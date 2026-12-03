@@ -43,6 +43,47 @@ test("Backspace at the top of a page brings its content back onto the previous o
   }
 });
 
+test("deleting a region closes the empty band it leaves, unless something beside it still fills it (#10)", async ({
+  page,
+}) => {
+  const dir = await openDoc(page, [
+    { id: "a", kind: "math", at: [0, 0], expr: "a:=1" },
+    { id: "b", kind: "text", at: [0, 45], text: "A note in between,\n\nover two paragraphs." },
+    { id: "c", kind: "math", at: [0, 144], expr: "c:=a+1", show: "value" },
+    { id: "d", kind: "math", at: [0, 198], expr: "d:=c+1", show: "value" },
+    { id: "e", kind: "math", at: [300, 198], expr: "e:=d+1", show: "value" },
+  ]);
+  try {
+    const region = (id: string) => page.locator(`[data-region="${id}"]`);
+    const top = async (id: string) => (await region(id).boundingBox())!.y;
+    await expect(region("c")).toContainText(/=2$/);
+    const [a0, c0, d0] = [await top("a"), await top("c"), await top("d")];
+    // a click selects b (a second would edit it); Delete deletes it
+    await region("b").click();
+    await page.keyboard.press("Delete");
+    await expect(region("b")).toHaveCount(0);
+    // what was below moves up together, keeping its spacing and staying below a
+    await expect.poll(() => top("c")).toBeLessThan(c0 - 20);
+    const c1 = await top("c");
+    expect(c1).toBeGreaterThan(a0 + 18);
+    expect((await top("d")) - c1).toBeCloseTo(d0 - c0, 0);
+    expect((await top("e")) - (await top("d"))).toBeCloseTo(0, 0);
+    // one undo step brings b back and everything to where it was
+    await page.keyboard.press("Meta+z");
+    await expect(region("b")).toBeVisible();
+    await expect.poll(() => top("c")).toBeCloseTo(c0, 0);
+    expect(await top("d")).toBeCloseTo(d0, 0);
+
+    // d deleted, e beside it still fills its band: nothing moves
+    await region("d").click();
+    await page.keyboard.press("Delete");
+    await expect(region("d")).toHaveCount(0);
+    expect(await top("e")).toBeCloseTo(d0, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("Insert ▸ Page Break starts the next page at the insertion point", async ({ page }) => {
   const dir = await openDoc(page, [
     { id: "a", kind: "math", at: [0, 0], expr: "a:=1" },

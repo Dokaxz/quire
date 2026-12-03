@@ -2,6 +2,7 @@
 // A document can set its own (Document ▸ Numbering, or double-click a caption's label);
 // otherwise they follow the document's language.
 import { state } from "./store";
+import type { Region } from "./types";
 
 type Kind = "figure" | "table" | "section";
 
@@ -44,3 +45,22 @@ export const refLabel = (kind: Kind, n: string) =>
 
 /** Where a kind's pattern is stored in the document. */
 export const labelKey = (kind: Kind) => KEY[kind];
+
+const CONTINUED: Record<string, string> = {
+  en: "(continued)",
+  pt: "(continuação)",
+  es: "(continuación)",
+  fr: "(suite)",
+  de: "(Fortsetzung)",
+  it: "(continua)",
+};
+
+/**
+ * "Table 3 (continued)": above the rest of a captioned table on the pages it runs on to.
+ * Nothing for a table without a caption (it has no number to continue).
+ */
+export function continuedLabel(r: Region, n: string | undefined): string | undefined {
+  if (r.kind !== "table" || !r.caption || !n) return undefined;
+  const lang = (state.doc.meta?.lang as string | undefined) ?? "en";
+  return `${refLabel("table", n)} ${CONTINUED[lang] ?? CONTINUED[lang.split("-")[0]] ?? CONTINUED.en}`;
+}
