@@ -578,12 +578,35 @@ pub struct Shown<'a> {
 /// One equation: `input`, then `= result` when there is one. Returns the contents of an
 /// `m:oMath` element (the caller wraps it, so a result can share the equation).
 pub fn equation(input: &Expr, shown: Option<Shown<'_>>, style: &MathStyle<'_>) -> String {
+    line(Some(input), None, shown, style)
+}
+
+/// A math line as its result display draws it (docs/02-file-format.md §4.2): `lead` (the formula,
+/// or only the name it defines), then `= substituted` (the formula with the values put in), then
+/// `= result`. Any part may be missing; `=` goes only between parts.
+pub fn line(
+    lead: Option<&Expr>,
+    substituted: Option<&Expr>,
+    shown: Option<Shown<'_>>,
+    style: &MathStyle<'_>,
+) -> String {
     let ctx = Ctx { style, color: None };
-    let mut out = ctx.m(input);
+    let mut out = String::new();
+    if let Some(e) = lead {
+        out.push_str(&ctx.m(e));
+    }
+    if let Some(e) = substituted {
+        if !out.is_empty() {
+            out.push_str(&ctx.op("="));
+        }
+        out.push_str(&ctx.m(e));
+    }
     if let Some(s) = shown {
         let color = s.verdict.map(|pass| if pass { PASS_COLOR } else { FAIL_COLOR });
         let rctx = Ctx { style, color };
-        out.push_str(&ctx.op(if s.symbolic { "→" } else { "=" }));
+        if !out.is_empty() {
+            out.push_str(&ctx.op(if s.symbolic { "→" } else { "=" }));
+        }
         out.push_str(&rctx.m(s.result));
     }
     format!("<m:oMath>{out}</m:oMath>")

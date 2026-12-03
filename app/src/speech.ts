@@ -364,6 +364,31 @@ export function spokenMath(
   return `${text}, ${symbolic ? "gives" : "equals"} ${say(result, rcx)}`;
 }
 
+/**
+ * A math line in words as its result display draws it (resultDisplay.ts, #188): "C is defined as
+ * A times B, equals 20 millimetres times 20 millimetres, equals 400 square millimetres" with the
+ * values substituted; only the result, or the name and the result, or only the formula.
+ */
+export function spokenLine(
+  input: Expr,
+  result: Expr | null | undefined,
+  units: readonly string[],
+  constants: readonly string[],
+  symbolic: boolean,
+  mode: string,
+  substituted?: Expr | null,
+): string {
+  const cx: Ctx = { units: new Set(units), constants: new Set(constants) };
+  const said = (e: Expr) => say(e, { units: new Set([...units, ...unitNames(e)]), constants: cx.constants });
+  if (mode === "formula") return say(input, cx);
+  if (result && mode === "result") return said(result);
+  if (result && mode === "name-result")
+    return input.t === "Define" ? `${say(input.c.lhs, cx)} equals ${said(result)}` : said(result);
+  if (result && substituted && mode === "substituted" && !symbolic)
+    return `${say(input, cx)}, equals ${said(substituted)}, equals ${said(result)}`;
+  return spokenMath(input, result, units, constants, symbolic);
+}
+
 /** Plain names in a result that are units (results print units as plain names). */
 function unitNames(e: Expr): string[] {
   const out: string[] = [];

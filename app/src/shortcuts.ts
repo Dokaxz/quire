@@ -63,7 +63,7 @@ export function shortcutCommand(e: Keys, mac: boolean, either = false): string {
     case "m":
       return shift && !alt ? "insert_math" : "";
     case "r":
-      return shift && !alt ? "insert_ref" : "";
+      return alt ? (shift ? "" : "display_next") : shift ? "insert_ref" : "";
     case "f":
       return alt ? "find_replace" : shift ? "search_notebook" : "find";
     case "=":

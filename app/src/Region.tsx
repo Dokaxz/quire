@@ -37,6 +37,7 @@ import { bracketsOf, highlightPair, mathCaret } from "./brackets";
 import { noteSide, startNoteDrag } from "./notePosition";
 import { cellHtml, esc, mathml, prettyValue } from "./math";
 import { shownUnit, textMathml } from "./mathDraw";
+import { regionDisplay } from "./resultDisplay";
 import { mathWords, nameMarks } from "./describe";
 import { spokenMath } from "./speech";
 import { closeMenu, type MenuItems, openRegionMenu, setMenu } from "./menu";
@@ -321,8 +322,23 @@ function MathBody(props: { r: Region; noteWidth: () => number }) {
     // a line that asks for a result it has none for (an error) keeps its `= □`, and the unit
     // typed after it, as the formula edited in place draws them: ending that edit moves nothing
     const pending = props.r.show && !comparison() && !result ? { unit: shownUnit(editText(props.r)) } : undefined;
+    // the line's result display (#188); while it is edited, formula and result as typed. Whether
+    // it is edited is asked only for another display, so opening a line drawn as typed doesn't
+    // draw it again (see `brackets` above)
+    const mode = regionDisplay(state.doc, props.r);
+    const shape = mode === "formula-result" || editing() ? undefined : { mode, substituted: v?.substituted };
     return input
-      ? mathml(input, result, v!.units, v!.constants, props.r.show === "symbolic", nameMarks(v!), brackets, pending)
+      ? mathml(
+          input,
+          result,
+          v!.units,
+          v!.constants,
+          props.r.show === "symbolic",
+          nameMarks(v!),
+          brackets,
+          pending,
+          shape,
+        )
       : null;
   };
   // Settings ▸ Editing ▸ Math editor (in place): the formula itself is the editor (MathInPlace.tsx)

@@ -6,6 +6,7 @@ import { type Area, arrange, type Command, type Item, recentCommands, rememberCo
 import { Icon, type IconName } from "./icons";
 import { insertSnippet } from "./insert";
 import { activeView } from "./richtext";
+import { NEXT_DISPLAY, RESULT_DISPLAYS } from "./resultDisplay";
 import { layout, revealRegion, state } from "./store";
 import { isTemplate, STRUCTURES, SYMBOLS } from "./symbols";
 import { baseName } from "./trace";
@@ -118,6 +119,12 @@ const TEXT_COMMANDS: Command[] = area("Format", [
   ["fmt_align_justify", "Justify Text", "", "align"],
 ]);
 
+/** Format ▸ Result Display (#188): the selected formulas' display, and the next one round. */
+const DISPLAY_COMMANDS: Command[] = area("Format", [
+  ...RESULT_DISPLAYS.map((c): Row => [c.command, `Result Display: ${c.label}`, "", "math"]),
+  [NEXT_DISPLAY, "Next Result Display", `${alt}${mod}R`, "math"],
+]);
+
 const ARRANGE_COMMANDS: Command[] = area("Format", [
   ["arrange_left", "Align Left Edges", "", "arrange"],
   ["arrange_hcenter", "Align Centres", "", "arrange"],
@@ -139,6 +146,7 @@ function items(runCommand: (id: string) => void): Item[] {
     book ? NEW_NOTE : NEW_DOC,
     ...COMMANDS.filter(({ id }) => !(isWeb && WEB_HIDDEN.has(id)) && !(id === "new_document" && !book)),
     ...(activeView() ? TEXT_COMMANDS : []),
+    ...DISPLAY_COMMANDS,
     ...(state.selection.length > 1 ? ARRANGE_COMMANDS : []),
   ];
   const out: Item[] = cmds.map((c) => ({

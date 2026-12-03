@@ -3,6 +3,7 @@
 // Chromium and copy/speak cleanly; see docs/01-architecture.md §3.
 import { type Brackets, numberParens } from "./brackets";
 import { ifInRows, isIfArgs, SEQ, type Span } from "./mathLinear";
+import type { ResultDisplay } from "./resultDisplay";
 import { prefs } from "./settings";
 import { state } from "./store";
 import type { BinaryOp, CmpOp, Expr } from "./types";
@@ -445,9 +446,20 @@ function definedName(lhs: Expr): string {
 }
 
 /**
+ * How a line that shows a result is drawn (resultDisplay.ts, #188), and for "substituted" the
+ * formula with its values put in (the engine's `substituted`). A line with no result to show (an
+ * error) is drawn as typed, `= □` and all, whatever its display, so the error reads against it.
+ */
+export interface Shape {
+  mode: ResultDisplay;
+  substituted?: Expr | null;
+}
+
+/**
  * One `<math>` element for an input, optionally followed by `= result`. `pending`: the line asks
  * for a result it has none for (an error): `= □`, with the unit typed after it, drawn as while
- * the line is edited in place, so ending the edit moves nothing.
+ * the line is edited in place, so ending the edit moves nothing. `shape`: the line's result
+ * display (formula and result when absent).
  */
 export function mathml(
   input: Expr,
@@ -458,22 +470,40 @@ export function mathml(
   nameMarks: NameMarks = {},
   brackets?: Brackets,
   pending?: { unit: Expr | null },
+  shape?: Shape,
 ): string {
   unitNames = new Set(units);
   constantNames = new Set(constants);
   marks = nameMarks;
   parenMarks = brackets ? markParens(input, brackets) : new Map();
   grouping = !!(state.doc.settings as { display?: { groupDigits?: boolean } } | undefined)?.display?.groupDigits;
-  const parts = [m(input)];
+  const mode = shape?.mode ?? "formula-result";
+  const eq = mo(symbolic ? "→" : "=");
+  // the formula's side is drawn knowing which of its names are units and constants; the result
+  // (written with quoted units) and the `= □` of a missing one without
+  let head: string[];
+  let tail: "result" | "pending" | null = null;
+  if (mode === "formula") head = [m(input)];
+  else if (mode === "result" && result) head = [];
+  else if (mode === "name-result" && result) head = input.t === "Define" ? [definedName(input.c.lhs)] : [];
+  else if (mode === "substituted" && result && shape?.substituted && !symbolic)
+    head = [m(input), eq, `<mrow class="subst">${m(shape.substituted)}</mrow>`];
+  else {
+    head = [m(input)];
+    tail = result ? "result" : pending ? "pending" : null;
+  }
+  if (mode !== "formula" && result) tail = "result";
   parenMarks = new Map();
   unitNames = new Set();
   constantNames = new Set();
   marks = {};
   const res = (html: string) => `<mrow class="res${symbolic ? " sym" : ""}">${html}</mrow>`;
-  if (result) parts.push(mo(symbolic ? "→" : "="), res(m(result)));
-  else if (pending) {
+  const parts = [...head];
+  if (tail && head.length) parts.push(eq);
+  if (tail === "result" && result) parts.push(res(m(result)));
+  else if (tail === "pending" && pending) {
     const unit = !symbolic && pending.unit ? asUnits(pending.unit) : null;
-    parts.push(mo(symbolic ? "→" : "="), res(unit ? row(EMPTY, space(0.2), m(unit)) : EMPTY));
+    parts.push(res(unit ? row(EMPTY, space(0.2), m(unit)) : EMPTY));
   }
   return `<math>${row(...parts)}</math>`;
 }

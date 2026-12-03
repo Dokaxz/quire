@@ -3,7 +3,8 @@
 import { isComparison, mathCheck } from "./checks";
 import type { NameMarks } from "./math";
 import { prefs } from "./settings";
-import { spokenMath } from "./speech";
+import { regionDisplay } from "./resultDisplay";
+import { spokenLine, spokenMath } from "./speech";
 import { layout, localized, state } from "./store";
 import type { Redefines, RegionView } from "./types";
 
@@ -38,8 +39,18 @@ export function mathWords(id: string, withError = true): string {
   if (!r) return "";
   const check = mathCheck(r, v);
   const comparison = check !== null && isComparison(v?.input);
+  // as the line is drawn: its result display (#188), formula and result while it is edited
+  const mode = state.editing === id ? "formula-result" : regionDisplay(state.doc, r);
   const words = v?.input
-    ? spokenMath(v.input, r.show && !comparison ? v.result : null, v.units, v.constants, r.show === "symbolic")
+    ? spokenLine(
+        v.input,
+        r.show && !comparison ? v.result : null,
+        v.units,
+        v.constants,
+        r.show === "symbolic",
+        mode,
+        v.substituted,
+      )
     : (r.expr ?? "");
   const verdict = check === null ? "" : check ? ", check passes" : ", check fails";
   const marks = nameMarks(v);

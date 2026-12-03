@@ -3,7 +3,8 @@ import { NOTE_SIDES, type NoteSide, noteSide, setNotePosition } from "./notePosi
 import { activeCell, colName, type Column, columnsOf, isSheet } from "./TableEditor";
 import { createComputed, createSignal, For, type JSX, Match, Show, Switch, onCleanup } from "solid-js";
 import { arrowFocus } from "./a11y";
-import { pickAsset } from "./actions";
+import { pickAsset, setDocumentDisplay, setResultDisplay } from "./actions";
+import { displayLabel, documentDisplay, ownDisplay, RESULT_DISPLAYS, type ResultDisplay } from "./resultDisplay";
 import {
   type Background,
   type BandContent,
@@ -248,6 +249,23 @@ function DisplayFields(props: { r: Region }) {
   );
 }
 
+/** The options of a result display list: each with its example (resultDisplay.ts). */
+const DISPLAY_OPTIONS: [ResultDisplay, string][] = RESULT_DISPLAYS.map((c) => [c.mode, `${c.label}: ${c.example}`]);
+
+/** Region ▸ Display: the document's default, or one of the five for this formula (#188). */
+function ResultDisplayField(props: { r: Region }) {
+  const own = () => ownDisplay(props.r) ?? "document";
+  return (
+    <Field label="Display" hint="How the result shows when the formula isn't being edited">
+      <Select<ResultDisplay | "document">
+        value={own()}
+        options={[["document", `Document default (${displayLabel(documentDisplay(state.doc))})`], ...DISPLAY_OPTIONS]}
+        onChange={(v) => setResultDisplay([props.r.id], v === "document" ? undefined : v)}
+      />
+    </Field>
+  );
+}
+
 function RegionTab() {
   const selected = () => (state.selection.length === 1 ? layout().byId.get(state.selection[0])?.region : undefined);
   return (
@@ -297,6 +315,9 @@ function RegionTab() {
                   label="Show the result"
                   onChange={(on) => updateRegion(r().id, { show: on ? "value" : undefined })}
                 />
+                <Show when={r().show}>
+                  <ResultDisplayField r={r()} />
+                </Show>
                 <DisplayFields r={r()} />
                 <Field label="Note" hint="Shown beside the result">
                   <Text value={r().note} name="note" onCommit={(v) => updateRegion(r().id, { note: v || undefined })} />
@@ -560,6 +581,13 @@ function DocumentTab() {
         </Field>
       </Section>
       <Section title="Results">
+        <Field label="Display" hint="For every formula that shows a result and has no display of its own">
+          <Select<ResultDisplay>
+            value={documentDisplay(state.doc)}
+            options={DISPLAY_OPTIONS}
+            onChange={setDocumentDisplay}
+          />
+        </Field>
         <Field label="Units">
           <Select
             value={display().resultUnits === "working" ? "working" : "si"}

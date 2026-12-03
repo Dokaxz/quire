@@ -40,7 +40,8 @@
             "sigFigs": { "type": "integer", "minimum": 1 },
             "groupDigits": { "type": "boolean" },
             "fractions": { "enum": ["decimal", "fraction", "mixed"] },
-            "decimalSeparator": { "enum": ["auto", ".", ","] }
+            "decimalSeparator": { "enum": ["auto", ".", ","] },
+            "mode": { "$ref": "#/$defs/resultDisplay" }
           }
         },
         "calc": {
@@ -248,8 +249,13 @@
       "properties": {
         "unit": { "type": "string" },
         "decimals": { "type": "integer", "minimum": 0, "maximum": 15 },
-        "notation": { "enum": ["auto", "sci", "eng", "fixed"] }
+        "notation": { "enum": ["auto", "sci", "eng", "fixed"] },
+        "mode": { "$ref": "#/$defs/resultDisplay" }
       }
+    },
+    "resultDisplay": {
+      "description": "How a math line that shows a result is drawn (math regions only; written last in its display object)",
+      "enum": ["formula-result", "formula", "result", "name-result", "substituted"]
     },
     "region": {
       "type": "object",
@@ -280,7 +286,7 @@
               "expr": { "type": "string", "minLength": 1 },
               "show": { "enum": ["value", "symbolic"] },
               "mode": { "enum": ["numeric", "symbolic"] },
-              "hideInput": { "type": "boolean" },
+              "hideInput": { "type": "boolean", "description": "Earlier importers' Result Only; read when display.mode is absent" },
               "display": { "$ref": "#/$defs/display" },
               "note": { "type": "string" },
               "notePosition": { "enum": ["right", "below", "left", "above"] }

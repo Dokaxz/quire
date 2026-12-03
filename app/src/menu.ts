@@ -11,6 +11,8 @@ export interface MenuItem {
   /** A check's verdict, drawn in the leading column as a green ✓ or a red ✗ (the checks menu). */
   status?: boolean;
   run?: () => void;
+  /** Items in a menu of their own, beside this one (hover, → or Enter opens it; ← or Esc closes it). */
+  submenu?: MenuItems;
 }
 
 /** `null` items draw separators. */

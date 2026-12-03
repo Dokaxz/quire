@@ -34,7 +34,7 @@ use quire_ast::Expr;
 use quire_doc::{Document, Region};
 use serde_json::Value as Json;
 
-use crate::{RegionView, Report, Result, ServiceError, localized, verdict_of};
+use crate::{RegionView, Report, Result, ResultDisplay, ServiceError, localized, verdict_of};
 use djot::TextCtx;
 use layout::{Flow, Item};
 use omml::{FAIL_COLOR, MathStyle, PASS_COLOR, Shown};
@@ -803,7 +803,27 @@ impl<'a> Writer<'a> {
                     } else {
                         None
                     };
-                    content.push_str(&omml::equation(input, shown, &self.math_style(v, size)));
+                    // the region's result display, as the page draws it (math.ts `mathml`); a
+                    // line with no result to show (an error) is drawn as typed
+                    let style = self.math_style(v, size);
+                    let eq = match (crate::result_display(self.doc, r), shown) {
+                        (ResultDisplay::Formula, _) if r.show.is_some() => {
+                            omml::equation(input, None, &style)
+                        }
+                        (ResultDisplay::Result, Some(s)) => omml::line(None, None, Some(s), &style),
+                        (ResultDisplay::NameResult, Some(s)) => {
+                            let name = match input {
+                                Expr::Define { lhs, .. } => Some(&**lhs),
+                                _ => None,
+                            };
+                            omml::line(name, None, Some(s), &style)
+                        }
+                        (ResultDisplay::Substituted, Some(s)) if !s.symbolic => {
+                            omml::line(Some(input), v.substituted.as_ref(), Some(s), &style)
+                        }
+                        (_, shown) => omml::equation(input, shown, &style),
+                    };
+                    content.push_str(&eq);
                     if comparison {
                         content.push_str(&badge(check == Some(true), true));
                     }

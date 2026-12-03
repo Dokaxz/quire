@@ -565,3 +565,71 @@ fn a_note_goes_on_the_side_of_its_formula_that_the_document_says() -> TestResult
     }
     Ok(())
 }
+
+/// Each result display (docs/02-file-format.md §4.2) as the words of its equation in Word.
+#[test]
+fn each_result_display_comes_out_as_the_page_draws_it() -> TestResult {
+    let words_for = |mode: Option<&str>,
+                     default: Option<&str>|
+     -> std::result::Result<String, Box<dyn std::error::Error>> {
+        let mut c = serde_json::json!({"id": "c", "kind": "math", "at": [0, 80], "expr": "C := A*B", "show": "value"});
+        if let Some(m) = mode {
+            c["display"] = serde_json::json!({ "mode": m });
+        }
+        let mut doc = serde_json::json!({
+            "format": "quire/1",
+            "settings": { "display": { "resultUnits": "working" } },
+            "regions": [
+                {"id": "a", "kind": "math", "at": [0, 0], "expr": "A := 20 mm"},
+                {"id": "b", "kind": "math", "at": [0, 40], "expr": "B := 20 mm"},
+                c
+            ]
+        });
+        if let Some(d) = default {
+            doc["settings"]["display"]["mode"] = d.into();
+        }
+        let opts = DocxOptions { flat_units: true, ..DocxOptions::default() };
+        let files = unpack(&crate::export_docx(&doc, &opts, None)?)?;
+        let xml = Xml::parse(text(&files, "word/document.xml")?)?;
+        let eq =
+            xml.descendants().filter(|n| is(n, M, "oMath")).nth(2).ok_or("the third equation is missing")?;
+        Ok(words(&eq))
+    };
+    let n = "\u{2009}";
+    assert_eq!(words_for(None, None)?, format!("C≔A·B=400{n}mm2"));
+    assert_eq!(words_for(Some("formula"), None)?, "C≔A·B");
+    assert_eq!(words_for(Some("result"), None)?, format!("400{n}mm2"));
+    assert_eq!(words_for(Some("name-result"), None)?, format!("C=400{n}mm2"));
+    assert_eq!(words_for(Some("substituted"), None)?, format!("C≔A·B=20{n}mm·20{n}mm=400{n}mm2"));
+    // (the brackets are m:d delimiters, which carry no text: see the next test)
+    // the document's default, and a region's own choice over it
+    assert_eq!(words_for(None, Some("substituted"))?, format!("C≔A·B=20{n}mm·20{n}mm=400{n}mm2"));
+    assert_eq!(words_for(Some("formula-result"), Some("substituted"))?, format!("C≔A·B=400{n}mm2"));
+    Ok(())
+}
+
+/// The substituted step is a real equation: brackets as delimiters, powers and fractions as
+/// Word's own structures, units as runs of their own.
+#[test]
+fn a_substituted_line_is_a_word_equation_with_delimiters() -> TestResult {
+    let doc = serde_json::json!({
+        "format": "quire/1",
+        "regions": [
+            {"id": "a", "kind": "math", "at": [0, 0], "expr": "A := 20 mm"},
+            {"id": "c", "kind": "math", "at": [0, 40], "expr": "C := A^2/2", "show": "value",
+             "display": { "mode": "substituted" }}
+        ]
+    });
+    let files = unpack(&crate::export_docx(&doc, &DocxOptions::default(), None)?)?;
+    let body = text(&files, "word/document.xml")?;
+    let xml = Xml::parse(body)?;
+    let eq = xml.descendants().filter(|n| is(n, M, "oMath")).nth(1).ok_or("the equation is missing")?;
+    // (20 mm)² over 2: the second fraction's numerator holds a bracketed power
+    let frac =
+        eq.descendants().filter(|n| is(n, M, "f")).nth(1).ok_or("no fraction in the substituted step")?;
+    let num = frac.children().find(|n| is(n, M, "num")).ok_or("no numerator")?;
+    assert!(num.descendants().any(|n| is(&n, M, "d")), "the bracket is an m:d delimiter: {body}");
+    assert!(num.descendants().any(|n| is(&n, M, "sSup")), "the square is a superscript: {body}");
+    assert!(words(&num).contains("20\u{2009}mm"), "{}", words(&num));
+    Ok(())
+}

@@ -100,6 +100,7 @@ const KEYS: Row[] = [
   [`${mod}F / ${alt}${mod}F`, "find / find and replace"],
   [isMac ? "⌘G / ⇧⌘G" : "F3 / Shift+F3", "next / previous match"],
   [`${mod}'`, "next error"],
+  [`${alt}${mod}R`, "how the selected formulas show their results: with values, result only…"],
   [`${mod}D`, "duplicate; in a table, fill down"],
   [`${alt}${mod}T`, "insert a table; paste cells from a spreadsheet"],
   [`${alt}${mod}P`, "insert a plot; with a function selected, plots it"],

@@ -27,6 +27,7 @@ import {
   isImagePath,
   onCopy,
   onPaste,
+  runDisplayCommand,
 } from "./actions";
 import { announce, cyclePanes, fromKeyboard, spoken, spokenNow, toolbarKeys } from "./a11y";
 import { Canvas, clientToDoc, focusCanvas, reveal, zoomCenter, zoomToFit } from "./Canvas";
@@ -704,6 +705,8 @@ function showInspector(tab: "region" | "document" | "page") {
 
 function runCommand(id: string) {
   if (tableCommand(id)) return;
+  // Format ▸ Result Display (#188): the selected formulas
+  if (runDisplayCommand(id)) return;
   // a table being edited (not a cell being typed in) undoes like the canvas
   const inTable =
     isSheet(state.editing ? layout().byId.get(state.editing)?.region : undefined) &&
