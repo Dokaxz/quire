@@ -83,6 +83,17 @@ function family(name: string): string {
 export function docFontStack(doc: Doc): string | undefined {
   const font = doc.styles?.body?.font?.trim();
   if (!typeset(doc) || !font || presetOf(font) === "serif") return undefined;
+  return fontStack(font);
+}
+
+/**
+ * The CSS stack for a family named in the document (its body, a paragraph or a span): the
+ * bundled faces with Quire Math for the symbols they lack, a system font with the bundled serif
+ * where the reader doesn't have it.
+ */
+export function fontStack(name: string): string {
+  const font = name.trim();
+  if (font === SERIF_FONT) return `"${SERIF_FONT}", "Quire Math", serif`;
   if (font === SANS_FONT) return `"${SANS_FONT}", "Quire Math", sans-serif`;
   return `${family(font)}, "${SERIF_FONT}", "Quire Math", serif`;
 }

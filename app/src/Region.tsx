@@ -81,7 +81,7 @@ import {
   withLocalized,
 } from "./store";
 import type { Expr, Fix, Region } from "./types";
-import { bodySize, mathSize, typeset } from "./typography";
+import { bodySize, fontStack, mathSize, typeset } from "./typography";
 import { Icon } from "./icons";
 
 export interface RegionProps {
@@ -97,7 +97,7 @@ function applyDjotAttributes(el: HTMLElement) {
     const size = node.getAttribute("size");
     if (size && /^[\d.]+$/.test(size)) node.style.fontSize = `${size}pt`;
     const font = node.getAttribute("font");
-    if (font) node.style.fontFamily = `"${font.replace(/"/g, "")}"`;
+    if (font) node.style.fontFamily = fontStack(font);
     const color = node.getAttribute("color");
     if (color && /^#[0-9a-f]{3,8}$/i.test(color)) node.style.color = color;
   }

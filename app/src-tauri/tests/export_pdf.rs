@@ -345,11 +345,7 @@ fn the_pdf_is_printed_at_the_page_views_size() -> TestResult {
 /// file (FontFile2 is TrueType outlines) and that file's size in bytes. Printed as `pdffonts` would.
 fn fonts(doc: &Document) -> TestResult<Vec<(String, String, String, usize)>> {
     let mut found = Vec::new();
-    for object in doc.objects.values() {
-        let Ok(dict) = object.as_dict() else { continue };
-        if dict.get(b"Type").and_then(Object::as_name).ok() != Some(b"Font".as_slice()) {
-            continue;
-        }
+    for dict in font_dicts(doc) {
         let name = |d: &Dictionary| {
             d.get(b"BaseFont").and_then(Object::as_name).map(|n| String::from_utf8_lossy(n).into_owned())
         };
@@ -385,7 +381,78 @@ fn fonts(doc: &Document) -> TestResult<Vec<(String, String, String, usize)>> {
         found.push((base, subtype, file.0, file.1));
     }
     found.sort();
+    found.dedup();
     Ok(found)
+}
+
+/// A dictionary, a stream's dictionary, or the one a reference points at.
+fn dict_of<'a>(doc: &'a Document, object: &'a Object) -> Option<&'a Dictionary> {
+    match object {
+        Object::Reference(id) => dict_of(doc, doc.get_object(*id).ok()?),
+        Object::Dictionary(d) => Some(d),
+        Object::Stream(s) => Some(&s.dict),
+        _ => None,
+    }
+}
+
+/// The fonts the pages draw with: those in each page's resources and in the resources of the
+/// form XObjects it draws, followed down, as well as every object typed /Font.
+fn font_dicts(doc: &Document) -> Vec<&Dictionary> {
+    fn walk<'a>(doc: &'a Document, resources: &'a Dictionary, depth: usize, out: &mut Vec<&'a Dictionary>) {
+        if let Some(fonts) = resources.get(b"Font").ok().and_then(|f| dict_of(doc, f)) {
+            out.extend(fonts.iter().filter_map(|(_, f)| dict_of(doc, f)));
+        }
+        let Some(forms) = resources.get(b"XObject").ok().and_then(|x| dict_of(doc, x)) else { return };
+        for (_, form) in forms.iter() {
+            let inner =
+                dict_of(doc, form).and_then(|f| f.get(b"Resources").ok()).and_then(|r| dict_of(doc, r));
+            if let Some(inner) = inner.filter(|_| depth < 8) {
+                walk(doc, inner, depth + 1, out);
+            }
+        }
+    }
+    let mut out: Vec<&Dictionary> = doc
+        .objects
+        .values()
+        .filter_map(|o| dict_of(doc, o))
+        .filter(|d| d.get(b"Type").and_then(Object::as_name).ok() == Some(b"Font".as_slice()))
+        .collect();
+    for page in doc.page_iter() {
+        let Ok(page) = doc.get_dictionary(page) else { continue };
+        if let Some(resources) = page.get(b"Resources").ok().and_then(|r| dict_of(doc, r)) {
+            walk(doc, resources, 0, &mut out);
+        }
+    }
+    out
+}
+
+/// What the PDF holds, for a failure message: its producer, pages, objects by type, and the
+/// resources of its first page.
+fn summary(doc: &Document) -> String {
+    let mut types = std::collections::BTreeMap::<String, usize>::new();
+    for o in doc.objects.values() {
+        let kind = match dict_of(doc, o) {
+            Some(d) => d
+                .get(b"Type")
+                .and_then(Object::as_name)
+                .map_or("(untyped)".into(), |n| String::from_utf8_lossy(n).into_owned()),
+            None => format!("({})", o.enum_variant()),
+        };
+        *types.entry(kind).or_default() += 1;
+    }
+    let producer = doc
+        .trailer
+        .get(b"Info")
+        .ok()
+        .and_then(|i| dict_of(doc, i))
+        .and_then(|i| text(doc, i, b"Producer").ok());
+    let first = doc.page_iter().next().and_then(|p| doc.get_dictionary(p).ok());
+    let resources = first.and_then(|p| p.get(b"Resources").ok()).and_then(|r| dict_of(doc, r));
+    format!(
+        "producer {producer:?}, version {}, {} pages, objects by type {types:?}, page 1 resources {resources:?}",
+        doc.version,
+        doc.get_pages().len()
+    )
 }
 
 /// A document set in Quire Sans (the Sans preset) embeds the sans in every style it uses, as
@@ -408,9 +475,13 @@ fn a_sans_document_embeds_small_truetype_subsets_of_quire_sans() -> TestResult {
     std::fs::write(input.join("document.json"), json)?;
     let doc = export(&input, "sans");
     std::fs::remove_dir_all(&dir).ok();
-    let fonts = fonts(&doc?)?;
+    let doc = doc?;
+    let fonts = fonts(&doc)?;
     for (name, subtype, file, len) in &fonts {
         eprintln!("{name:<32} {subtype:<10} {file:<10} {len:>7} bytes");
+    }
+    if fonts.is_empty() {
+        eprintln!("no fonts found: {}", summary(&doc));
     }
     let sans: Vec<_> = fonts.iter().filter(|f| f.0.starts_with("QuireSans-")).collect();
     let styles: std::collections::BTreeSet<&str> = sans.iter().map(|f| f.0.as_str()).collect();

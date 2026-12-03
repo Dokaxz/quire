@@ -326,7 +326,7 @@ fn container_editable(e: &Event) -> bool {
             attrs_within(attrs, &["title", "center", "right", "justify"], &["size", "font"])
         }
         Container::Paragraph => attrs_within(attrs, &["center", "right", "justify"], &["size", "font"]),
-        Container::Span => attrs_within(attrs, &["underline", "strike"], &["color", "size"]),
+        Container::Span => attrs_within(attrs, &["underline", "strike"], &["color", "size", "font"]),
         Container::Link(url, kind) => {
             let classes: &[&str] = if url.starts_with("#ref:") { &["num", "page", "title"] } else { &[] };
             matches!(

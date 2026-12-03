@@ -1,6 +1,7 @@
 // Text regions are stored as Djot. The editor loads the HTML the backend renders from it
 // (`djot_html`) and writes Djot back with `toDjot`; a round trip must give back the source.
-import { EditorState, TextSelection } from "prosemirror-state";
+import { history, undo } from "prosemirror-history";
+import { AllSelection, EditorState, TextSelection } from "prosemirror-state";
 import { describe, expect, it } from "vitest";
 import cases from "./richtext.cases.json?raw";
 import { commands, escapeText, fromHtml, isLiteral, linkAt, normalizeHref, parseEditable, toDjot } from "./richtext";
@@ -112,6 +113,57 @@ describe("links", () => {
     s = s.apply(s.tr.setSelection(TextSelection.create(s.doc, after(s, "the d"))));
     commands.link("https://en.wikipedia.org/wiki/Beam_(structure)")(s, (tr) => (s = s.apply(tr)));
     expect(toDjot(s.doc)).toContain("(https://en.wikipedia.org/wiki/Beam_%28structure%29)");
+  });
+});
+
+describe("fonts from the format bar", () => {
+  const para = () => EditorState.create({ doc: fromHtml("<p>The beam carries a load</p>") });
+  const select = (s: EditorState, from: number, to = from) =>
+    s.apply(s.tr.setSelection(TextSelection.create(s.doc, from, to)));
+  const run = (s: EditorState, font: string | null) => {
+    let out = s;
+    commands.font(font)(s, (tr) => (out = s.apply(tr)));
+    return out;
+  };
+
+  it("sets the selected words in a family as a span, and back in the document's", () => {
+    let s = para();
+    s = select(s, after(s, "The "), after(s, "beam"));
+    s = run(s, "Quire Sans");
+    expect(toDjot(s.doc)).toBe('The [beam]{font="Quire Sans"} carries a load');
+    s = run(s, "Arial");
+    expect(toDjot(s.doc)).toBe('The [beam]{font="Arial"} carries a load');
+    s = run(s, null);
+    expect(toDjot(s.doc)).toBe("The beam carries a load");
+  });
+
+  it("sets the paragraph's font with only a caret, and keeps a span inside it", () => {
+    let s = para();
+    s = run(select(s, after(s, "The "), after(s, "beam")), "Times New Roman");
+    s = run(select(s, after(s, "carr")), "Quire Sans");
+    expect(toDjot(s.doc)).toBe('{font="Quire Sans"}\nThe [beam]{font="Times New Roman"} carries a load');
+    s = run(s, null);
+    expect(toDjot(s.doc)).toBe('The [beam]{font="Times New Roman"} carries a load');
+  });
+
+  it("sets everything selected as its paragraphs, clearing the spans in them", () => {
+    let s = EditorState.create({ doc: fromHtml('<p>a <span font="Arial">b</span></p><p>c</p>') });
+    s = s.apply(s.tr.setSelection(new AllSelection(s.doc)));
+    s = run(s, "Quire Sans");
+    expect(toDjot(s.doc)).toBe('{font="Quire Sans"}\na b\n\n{font="Quire Sans"}\nc');
+  });
+
+  it("is one step to undo", () => {
+    let s = EditorState.create({ doc: fromHtml("<p>The beam</p>"), plugins: [history()] });
+    s = select(s, after(s, "The "), after(s, "beam"));
+    s = run(s, "Quire Sans");
+    undo(s, (tr) => (s = s.apply(tr)));
+    expect(toDjot(s.doc)).toBe("The beam");
+  });
+
+  it("reads a span's font back from the editor's HTML, quotes and all", () => {
+    expect(toDjot(fromHtml('<p>x <span font="Quire Sans">y</span></p>'))).toBe('x [y]{font="Quire Sans"}');
+    expect(toDjot(fromHtml('<p><span font="">y</span></p>'))).toBe("y");
   });
 });
 

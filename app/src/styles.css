@@ -1772,6 +1772,43 @@ ms.str {
   min-width: 26px;
 }
 
+/* the Font menu (FormatBar.tsx `FontMenu`): the button and each choice drawn in its face */
+.fb-font {
+  display: inline-block;
+  min-width: 34px;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  font-size: 13.5px;
+}
+
+.fb-font-pop .fb-item {
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.fb-font-custom {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 4px 4px 2px;
+}
+
+.fb-font-custom input {
+  width: 160px;
+  height: 24px;
+  padding: 0 7px;
+  border: 1px solid var(--chrome-border);
+  border-radius: 5px;
+  background: var(--field);
+  color: var(--field-ink);
+  font-size: 13px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 .fb-dropdown {
   position: relative;
 }

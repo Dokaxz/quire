@@ -17,11 +17,12 @@ import {
   Schema,
 } from "prosemirror-model";
 import { liftListItem, sinkListItem, splitListItem, wrapInList } from "prosemirror-schema-list";
-import { type Command, EditorState, TextSelection } from "prosemirror-state";
+import { AllSelection, type Command, EditorState, TextSelection } from "prosemirror-state";
 import { EditorView, type NodeView } from "prosemirror-view";
 import { createEffect, createRoot, createSignal } from "solid-js";
 import { type RefStyle, refStyleOf, refText } from "./xref";
 import { prefs } from "./settings";
+import { fontStack } from "./typography";
 import { runAppCommand } from "./store";
 import { completionKey, hideCompletions, showCompletions } from "./Completion";
 import { commandsFor, completions, exact, isTemplate, type Sym } from "./symbols";
@@ -64,7 +65,7 @@ function blockDom(attrs: Attrs, cls = "") {
   const style = [
     attrs.align ? `text-align:${attrs.align}` : "",
     attrs.size ? `font-size:${attrs.size}pt` : "",
-    attrs.font ? `font-family:"${String(attrs.font).replace(/"/g, "")}"` : "",
+    attrs.font ? `font-family:${fontStack(String(attrs.font))}` : "",
   ]
     .filter(Boolean)
     .join(";");
@@ -252,6 +253,21 @@ export const schema = new Schema({
       ],
       toDOM: (m) => ["span", { style: `font-size:${m.attrs.size}pt` }, 0],
     },
+    // a family for part of a paragraph (the text format bar's Font menu): `[text]{font="…"}`
+    font: {
+      attrs: { font: {} },
+      parseDOM: [
+        {
+          tag: "span[font]",
+          consuming: false,
+          getAttrs: (d) => {
+            const f = ((d as HTMLElement).getAttribute("font") ?? "").replace(/"/g, "").trim();
+            return f ? { font: f } : false;
+          },
+        },
+      ],
+      toDOM: (m) => ["span", { style: `font-family:${fontStack(String(m.attrs.font))}` }, 0],
+    },
     // verbatim: its text is written as is, so it is innermost
     code: { parseDOM: [{ tag: "code" }], toDOM: () => ["code", 0] },
   },
@@ -270,7 +286,19 @@ export function escapeText(t: string): string {
   return t.replace(DJOT_SPECIAL, "\\$&");
 }
 
-const MARK_ORDER = ["strong", "em", "strike", "highlight", "insert", "sup", "sub", "underline", "color", "size"];
+const MARK_ORDER = [
+  "strong",
+  "em",
+  "strike",
+  "highlight",
+  "insert",
+  "sup",
+  "sub",
+  "underline",
+  "color",
+  "size",
+  "font",
+];
 
 /** Inline code: a fence longer than any run of backticks inside, padded if it touches one. */
 function verbatim(text: string): string {
@@ -318,6 +346,9 @@ function wrapMarks(text: string, node: PMNode): string {
         break;
       case "size":
         spanAttrs.push(`size=${mark.attrs.size}`);
+        break;
+      case "font":
+        spanAttrs.push(`font="${String(mark.attrs.font).replace(/"/g, "")}"`);
         break;
     }
   }
@@ -544,6 +575,36 @@ function setMarkAttr(type: MarkType, attrs: Attrs | null): Command {
   };
 }
 
+/**
+ * Set text in a family, or back in the document's (`null`), in one step: selected text as a span
+ * (a `font` mark); with only a caret, or everything selected, its paragraphs (their `font`), the
+ * spans in them cleared when everything is, so the text reads as one.
+ */
+function setFont(font: string | null): Command {
+  return (state, dispatch) => {
+    const { from, to, empty, $from } = state.selection;
+    const whole = state.selection instanceof AllSelection;
+    const tr = state.tr;
+    if (empty || whole) {
+      const [start, end] = empty ? [$from.before(), $from.after()] : [from, to];
+      state.doc.nodesBetween(start, end, (node, pos) => {
+        if (node.type === N.paragraph || node.type === N.heading) {
+          tr.setNodeMarkup(pos, undefined, { ...node.attrs, font });
+          if (whole) tr.removeMark(pos, pos + node.nodeSize, M.font);
+          return false;
+        }
+        return true;
+      });
+      tr.removeStoredMark(M.font);
+    } else {
+      tr.removeMark(from, to, M.font);
+      if (font) tr.addMark(from, to, M.font.create({ font }));
+    }
+    dispatch?.(tr.scrollIntoView());
+    return true;
+  };
+}
+
 function setBlockAttr(name: string, value: unknown): Command {
   return (state, dispatch) => {
     const tr = state.tr;
@@ -666,6 +727,7 @@ export const commands = {
   link: setLink,
   color: (c: string | null) => setMarkAttr(M.color, c ? { color: c } : null),
   size: (s: number | null) => setMarkAttr(M.size, s ? { size: s } : null),
+  font: setFont,
   align: (a: Align) => setBlockAttr("align", a === "left" ? null : a),
   style: setStyle,
   bulletList: toggleList(N.bullet_list),
@@ -725,6 +787,19 @@ export function markActive(name: keyof typeof M): boolean {
 export function currentLink(): string | null {
   const state = editorState();
   return state ? (linkAt(state)?.href ?? null) : null;
+}
+
+/**
+ * The family the text at the selection is set in by the text itself: a span's font where the
+ * selection starts, else its paragraph's; null follows the document's font.
+ */
+export function currentFont(): string | null {
+  const state = editorState();
+  if (!state) return null;
+  const { $from, empty } = state.selection;
+  // a selection reads the font of its first letter, not of the one before it
+  const marks = state.storedMarks ?? (empty ? $from.marks() : ($from.nodeAfter?.marks ?? $from.marks()));
+  return (M.font.isInSet(marks)?.attrs.font as string | undefined) ?? currentBlock(state).attrs.font ?? null;
 }
 
 export function currentMarkAttr(name: "color" | "size"): unknown {
