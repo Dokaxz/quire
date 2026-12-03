@@ -154,7 +154,14 @@ fn exported_report_has_details_bookmarks_and_links() -> TestResult {
 #[test]
 #[ignore = "drives the desktop app; see the module comment"]
 fn a_tall_table_splits_across_pages_with_its_header_on_each() -> TestResult {
-    split_table(r#""page":{"view":"pages"},"#, "split")
+    split_table(r#""page":{"view":"pages"},"#, "", "split")
+}
+
+/// A captioned table says so on the pages it runs on to: "Table 1 (continued)" above the header row.
+#[test]
+#[ignore = "drives the desktop app; see the module comment"]
+fn a_split_captioned_table_is_continued_on_its_later_pages() -> TestResult {
+    split_table(r#""page":{"view":"pages"},"#, r#""caption":{"text":"Loads"},"#, "split-caption")
 }
 
 /// Saved in the canvas view, the document is laid out as pages only once the export starts: the
@@ -162,12 +169,12 @@ fn a_tall_table_splits_across_pages_with_its_header_on_each() -> TestResult {
 #[test]
 #[ignore = "drives the desktop app; see the module comment"]
 fn a_tall_table_saved_in_the_canvas_view_splits_too() -> TestResult {
-    split_table("", "split-canvas")
+    split_table("", "", "split-canvas")
 }
 
-/// Export a 120-row table under a header row (`page`: the document's page settings, if any):
-/// three pages of A4, the header row on each.
-fn split_table(page: &str, name: &str) -> TestResult {
+/// Export a 120-row table under a header row (`page`: the document's page settings, if any;
+/// `caption`: the table's, if any): three pages of A4, the header row on each.
+fn split_table(page: &str, caption: &str, name: &str) -> TestResult {
     const N: usize = 120;
     let dir = std::env::temp_dir().join(format!("quire-{name}-{}", std::process::id()));
     let input = dir.join("table.quire");
@@ -175,7 +182,7 @@ fn split_table(page: &str, name: &str) -> TestResult {
     let mut rows = vec![r#"["Item","Load","Note"]"#.to_string()];
     rows.extend((1..=N).map(|i| format!(r#"["row{i}","{}","ok"]"#, i * 3)));
     let json = format!(
-        r#"{{"format":"quire/1","meta":{{"title":"Split"}},{page}"regions":[{{"id":"t","kind":"table","at":[0,0],"header":{{"row":true}},"rows":[{}]}}]}}"#,
+        r#"{{"format":"quire/1","meta":{{"title":"Split"}},{page}"regions":[{{"id":"t","kind":"table","at":[0,0],{caption}"header":{{"row":true}},"rows":[{}]}}]}}"#,
         rows.join(",")
     );
     std::fs::write(input.join("document.json"), json)?;
@@ -197,6 +204,9 @@ fn split_table(page: &str, name: &str) -> TestResult {
         // it is painted, not read, so where on the page isn't checked here)
         let headers = words.iter().filter(|w| **w == "Item").count();
         assert_eq!(headers, 1, "the header row on page {k}: {text}");
+        // a captioned table's continuation line on each page after its first, never without a caption
+        let continued = usize::from(!caption.is_empty() && !on.is_empty());
+        assert_eq!(text.matches("(continued)").count(), continued, "page {k}: {text}");
         on.push(k);
         seen.extend(rows);
     }

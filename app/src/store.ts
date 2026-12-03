@@ -424,11 +424,28 @@ function regionHeight(r: Region, measured: Record<string, number>): number {
  */
 export const SPLIT_SHARE = 0.5;
 
-/** The last cut in `c` above `from` that leaves at most `room` px from `from`. */
+/**
+ * Widow and orphan control: the fewest lines of split text on either side of a page break.
+ * A table's part may hold a single row.
+ */
+export const MIN_LINES = 2;
+
+/**
+ * The cuts after `from` that a part starting there may end at: for text, each leaves at least
+ * `MIN_LINES` lines in the part and after it (cut i has i + 1 lines above it, `at.length - i` below).
+ */
+export function cutsAfter(c: Cuts, from: number): number[] {
+  const min = c.rows ? 1 : MIN_LINES;
+  const n = c.at.length;
+  // -1 from the region's top
+  const start = c.at.indexOf(from);
+  return c.at.filter((a, i) => a > from && i - start >= min && n - i >= min);
+}
+
+/** The last allowed cut after `from` (`cutsAfter`) that leaves at most `room` px from `from`. */
 function lastCut(c: Cuts, from: number, room: number): number | undefined {
   let best: number | undefined;
-  for (const a of c.at) {
-    if (a <= from) continue;
+  for (const a of cutsAfter(c, from)) {
     if (a > from + room) break;
     best = a;
   }
@@ -553,7 +570,7 @@ export function computeLayout(
       // be kept whole (`keep`, SMath's isBreakable=false); its cuts are read once through the
       // store (a new measurement replaces the whole entry), then plainly
       const c = brk || p.region.keep === true ? undefined : unwrap(measuredCuts[p.region.id]);
-      const splits = !!c && c.at.length > 0 && h > H * SPLIT_SHARE;
+      const splits = !!c && cutsAfter(c, 0).length > 0 && h > H * SPLIT_SHARE;
       // keep regions whole: one that would cross the bottom margin starts the next page (not a
       // page break's mark, which doesn't print: moved on its own, it would leave a blank page);
       // a split one does too when not even its first part fits on what is left of this page
@@ -568,7 +585,7 @@ export function computeLayout(
       // its distance below it
       if (!brk && prev && prev.p.page === k - 1 && prev.y > (k - 1) * H && isHeading(prev.p.region, lang)) {
         const gap = base - (prev.p.y - prev.p.shift);
-        if (gap >= 0 && gap + (splits ? c.at[0] : h) <= H) {
+        if (gap >= 0 && gap + (splits ? cutsAfter(c, 0)[0] : h) <= H) {
           push = k * H - (prev.p.y - prev.p.shift);
           pushAt[k] = push;
           prev.p.page = k;
@@ -586,7 +603,7 @@ export function computeLayout(
         let j = k;
         let room = H - (y - k * H);
         while (from + room < h) {
-          const to = lastCut(c, from, room) ?? c.at.find((a) => a > from);
+          const to = lastCut(c, from, room) ?? cutsAfter(c, from)[0];
           if (to === undefined) break;
           parts.push({ page: j, top: j === k ? p.top : geom.margins.top, from, to });
           from = to;
@@ -1125,20 +1142,75 @@ export function addRegion(region: Region) {
   }, false);
 }
 
+/** The band a top-level region takes in the document, top to bottom: an area's is its full height. */
+function docBand(r: Region): [number, number] {
+  const h = r.kind === "area" ? (r.height ?? AREA_COLLAPSED_HEIGHT) : regionHeight(r, heights);
+  return [r.at[1], r.at[1] + h];
+}
+
+/**
+ * The parts of the `gone` bands that nothing in `kept` overlaps, top to bottom and merged: the
+ * full-width gaps a deletion leaves. Something beside a deleted region keeps its part of the band.
+ */
+export function emptyBands(gone: [number, number][], kept: [number, number][]): [number, number][] {
+  const merged: [number, number][] = [];
+  for (const [lo, hi] of [...gone].sort((a, b) => a[0] - b[0])) {
+    const last = merged[merged.length - 1];
+    if (last && lo <= last[1]) last[1] = Math.max(last[1], hi);
+    else merged.push([lo, hi]);
+  }
+  let out = merged;
+  for (const [klo, khi] of kept) {
+    const next: [number, number][] = [];
+    for (const [lo, hi] of out) {
+      if (khi <= lo || klo >= hi) next.push([lo, hi]);
+      else {
+        if (klo > lo) next.push([lo, klo]);
+        if (khi < hi) next.push([khi, hi]);
+      }
+    }
+    out = next;
+  }
+  return out.filter(([lo, hi]) => hi > lo);
+}
+
+/**
+ * Close the full-width gaps deleted regions left at the top level, bottom gap first: what is
+ * below each moves up by its height (on the grid), never nearer than a grid step to what is
+ * above it, as `shiftBelow` pulls up.
+ */
+function closeGaps(d: Doc, gone: [number, number][]) {
+  const bands = d.regions.map(docBand);
+  for (const [lo, hi] of emptyBands(gone, bands).reverse()) {
+    const below = d.regions.filter((r) => r.at[1] >= hi);
+    if (!below.length) continue;
+    const highest = Math.min(...below.map((r) => r.at[1]));
+    let floor = 0;
+    for (const r of d.regions) if (r.at[1] < hi) floor = Math.max(floor, docBand(r)[1] + GRID);
+    const dy = Math.min(Math.ceil((hi - lo) / GRID) * GRID, Math.floor((highest - floor) / GRID) * GRID);
+    if (dy > 0) for (const r of below) r.at = [r.at[0], r.at[1] - dy];
+  }
+}
+
 export function deleteRegions(ids: string[]) {
   if (!ids.length) return;
   mutate((d) => {
+    // the bands deleted regions leave at the top level: closed below when nothing is beside them
+    const gone: [number, number][] = [];
     for (const id of ids) {
       const loc = locate(d.regions, id);
       if (!loc) continue;
-      const [gone] = loc.list.splice(loc.index, 1);
+      const [r] = loc.list.splice(loc.index, 1);
       // an area takes its band with it: what is below it at its level moves up by its height,
       // so it stays where it was seen (below a collapsed area it would otherwise drop far down)
-      if (gone.kind === "area" && gone.height) {
-        const bottom = gone.at[1] + gone.height;
-        for (const r of loc.list) if (r.at[1] >= bottom) r.at = [r.at[0], r.at[1] - gone.height];
-      }
+      if (r.kind === "area" && r.height) {
+        const bottom = r.at[1] + r.height;
+        for (const q of loc.list) if (q.at[1] >= bottom) q.at = [q.at[0], q.at[1] - r.height];
+        if (loc.list === d.regions)
+          for (const b of gone) if (b[0] >= bottom) [b[0], b[1]] = [b[0] - r.height, b[1] - r.height];
+      } else if (loc.list === d.regions && r.kind !== "area") gone.push(docBand(r));
     }
+    closeGaps(d, gone);
   });
   setState({ selection: [] });
 }

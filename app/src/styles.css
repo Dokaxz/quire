@@ -1112,6 +1112,11 @@ ms.str {
   visibility: hidden;
 }
 
+/* "Table 3 (continued)" on a split table's later pages: one line, as measured (Region.tsx continuedHeight) */
+.caption-cont {
+  white-space: nowrap;
+}
+
 .content-box {
   position: absolute;
   outline: 1px dashed rgba(47, 111, 223, 0.13);

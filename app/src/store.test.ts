@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { continuedLabel } from "./labels";
 import { pageGeom, SHEET_GAP } from "./pages";
 import {
   AREA_COLLAPSED_HEIGHT,
@@ -8,7 +9,9 @@ import {
   pullOnPaper,
   commitEditing,
   computeLayout,
+  cutsAfter,
   deleteRegions,
+  emptyBands,
   insertAtCaret,
   insertRegion,
   layout,
@@ -655,6 +658,103 @@ describe("deleteRegions", () => {
   });
 });
 
+describe("deleting closes the empty gap it leaves (#10)", () => {
+  const at = (id: string) => state.doc.regions.find((r) => r.id === id)?.at;
+  const placed = (id: string, x: number, y: number): Region => ({ id, kind: "math", at: [x, y], expr: id });
+  beforeEach(() => {
+    setHeights("g1", 20);
+    setHeights("g2", 40);
+    setHeights("g3", 20);
+    setHeights("g4", 20);
+    setHeights("side", 40);
+  });
+
+  it("finds the full-width bands nothing else overlaps", () => {
+    expect(emptyBands([[100, 140]], [[0, 20]])).toEqual([[100, 140]]);
+    // something beside keeps its part of the band
+    expect(emptyBands([[100, 140]], [[120, 200]])).toEqual([[100, 120]]);
+    expect(emptyBands([[100, 140]], [[90, 200]])).toEqual([]);
+    // neighbouring deleted bands merge
+    expect(
+      emptyBands(
+        [
+          [140, 160],
+          [100, 140],
+        ],
+        [],
+      ),
+    ).toEqual([[100, 160]]);
+  });
+
+  it("moves what is below up into a band left empty across the width, in one undo step", () => {
+    loadDoc(doc([placed("g1", 0, 0), placed("g2", 0, 45), placed("g3", 0, 99), placed("g4", 200, 126)]), null);
+    const depth = undoDepth();
+    deleteRegions(["g2"]);
+    // up by the deleted region's 40 px band, on the grid
+    expect(at("g3")).toEqual([0, 54]);
+    expect(at("g4")).toEqual([200, 81]);
+    expect(undoDepth().steps).toBe(depth.steps + 1);
+    undo();
+    expect(state.doc.regions.map((r) => [r.id, r.at])).toEqual([
+      ["g1", [0, 0]],
+      ["g2", [0, 45]],
+      ["g3", [0, 99]],
+      ["g4", [200, 126]],
+    ]);
+  });
+
+  it("keeps a grid step below what is above", () => {
+    loadDoc(doc([placed("g1", 0, 0), placed("g2", 0, 27), placed("g3", 0, 72)]), null);
+    deleteRegions(["g2"]);
+    // 45 px (40 on the grid) would leave it 7 px under g1, which ends at 20: it stops a grid step lower
+    expect(at("g3")).toEqual([0, 36]);
+  });
+
+  it("leaves the band alone while something beside still covers it", () => {
+    loadDoc(doc([placed("g1", 0, 0), placed("g2", 0, 45), placed("side", 300, 45), placed("g3", 0, 99)]), null);
+    deleteRegions(["g2"]);
+    expect(at("g3")).toEqual([0, 99]);
+    expect(at("side")).toEqual([300, 45]);
+  });
+
+  it("closes only the part of the band nothing beside covers", () => {
+    // side covers 63..103 of g2's 45..85: only 45..63 is empty
+    loadDoc(doc([placed("g1", 0, 0), placed("g2", 0, 45), placed("side", 300, 63), placed("g3", 0, 117)]), null);
+    deleteRegions(["g2"]);
+    expect(at("side")).toEqual([300, 45]);
+    expect(at("g3")).toEqual([0, 99]);
+  });
+
+  it("closes the band of several regions deleted together, in page view too", () => {
+    loadDoc(
+      doc([placed("g1", 0, 0), placed("g2", 0, 45), placed("g3", 0, 99), placed("g4", 0, 144)], { view: "pages" }),
+      null,
+    );
+    deleteRegions(["g2", "g3"]);
+    // 45..85 and 99..119, apart: each closes, the lower first
+    expect(at("g4")).toEqual([0, 144 - 27 - 45]);
+    undo();
+    expect(at("g4")).toEqual([0, 144]);
+  });
+
+  it("doesn't move regions inside an area when one of them goes", () => {
+    const area: Region = {
+      id: "ar2",
+      kind: "area",
+      at: [0, 0],
+      height: 300,
+      regions: [placed("g1", 0, 0), placed("g2", 0, 45), placed("g3", 0, 99)],
+    };
+    loadDoc(doc([area, placed("g4", 0, 320)]), null);
+    deleteRegions(["g2"]);
+    expect(state.doc.regions[0].regions!.map((r) => r.at)).toEqual([
+      [0, 0],
+      [0, 99],
+    ]);
+    expect(at("g4")).toEqual([0, 320]);
+  });
+});
+
 describe("noteRoom", () => {
   const at = (id: string, x: number, y: number): Region => ({ id, kind: "math", at: [x, y], expr: "1" });
   const measured = { a: 40 };
@@ -1134,5 +1234,76 @@ describe("computeLayout splits tall regions across pages", () => {
     const [, sy] = l.toScene(0, 100 + q.from + 10);
     expect(sy).toBeCloseTo(stride + margins.top + 30 + 10);
     expect(l.fromScene(margins.left, sy)[1]).toBeCloseTo(100 + q.from + 10);
+  });
+});
+
+describe("widow and orphan control for split text (#10)", () => {
+  const H = pageGeom(doc([])).contentH;
+  const para = (id: string, y: number): Region => ({ id, kind: "text", at: [0, y], text: "long" });
+  // n lines 20 px high, with a cut between each two
+  const lines = (n: number) => ({ p: { at: Array.from({ length: n - 1 }, (_, i) => 20 * (i + 1)), head: 0 } });
+  const linesIn = (from: number, to: number) => Math.round((to - from) / 20);
+
+  it("allows only cuts that leave at least two lines on each side", () => {
+    expect(cutsAfter(lines(6).p, 0)).toEqual([40, 60, 80]);
+    // a part starting at a cut keeps two lines too
+    expect(cutsAfter(lines(8).p, 40)).toEqual([80, 100, 120]);
+    // a table's part may hold a single row
+    expect(cutsAfter({ at: [30, 55, 80], rows: [2, 3, 4], head: 30 }, 0)).toEqual([30, 55, 80]);
+  });
+
+  it("moves the break earlier so the next page doesn't start with a lone last line", () => {
+    // every line but the last fits on the first page
+    const n = 40;
+    const l = computeLayout(doc([para("p", H - 20 * (n - 1) - 5)]), { p: 20 * n }, true, false, 0, {}, lines(n));
+    const parts = l.byId.get("p")!.parts!;
+    expect(parts.length).toBe(2);
+    expect(linesIn(parts[0].from, parts[0].to)).toBe(n - 2);
+    expect(linesIn(parts[1].from, parts[1].to)).toBe(2);
+  });
+
+  it("moves the whole region on when only one line would fit at the foot of the page", () => {
+    const n = 40;
+    const one = computeLayout(doc([para("p", H - 30)]), { p: 20 * n }, true, false, 0, {}, lines(n)).byId.get("p")!;
+    expect(one.page).toBe(1);
+    expect(one.parts).toBeUndefined();
+    // with room for two lines it splits after them
+    const two = computeLayout(doc([para("p", H - 45)]), { p: 20 * n }, true, false, 0, {}, lines(n)).byId.get("p")!;
+    expect(two.page).toBe(0);
+    expect(linesIn(two.parts![0].from, two.parts![0].to)).toBe(2);
+  });
+
+  it("keeps every part of text split over several pages at two lines or more", () => {
+    const n = Math.ceil((2 * H) / 20) + 1;
+    for (const y of [0, 7, 13, H / 2]) {
+      const parts = computeLayout(doc([para("p", y)]), { p: 20 * n }, true, false, 0, {}, lines(n)).byId.get(
+        "p",
+      )!.parts!;
+      expect(parts.length).toBeGreaterThanOrEqual(3);
+      for (const q of parts) expect(linesIn(q.from, q.to)).toBeGreaterThanOrEqual(2);
+    }
+  });
+});
+
+describe("a split table's continuation line (#10)", () => {
+  const table = (caption?: boolean): Region => ({
+    id: "t",
+    kind: "table",
+    at: [0, 0],
+    rows: [],
+    caption: caption ? { text: "Loads" } : undefined,
+  });
+
+  it("reads 'Table 3 (continued)' for a captioned table, in the document's language", () => {
+    loadDoc(doc([table(true)]), null);
+    expect(continuedLabel(table(true), "3")).toBe("Table 3 (continued)");
+    loadDoc({ ...doc([table(true)]), meta: { title: "T", lang: "pt-BR" } }, null);
+    expect(continuedLabel(table(true), "3")).toBe("Tabela 3 (continuação)");
+  });
+
+  it("is not there without a caption", () => {
+    loadDoc(doc([table()]), null);
+    expect(continuedLabel(table(), undefined)).toBeUndefined();
+    expect(continuedLabel(table(), "3")).toBeUndefined();
   });
 });

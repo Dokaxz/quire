@@ -92,6 +92,55 @@ test("a tall table splits across pages, its header row repeated on each, on scre
   >;
   check(printed);
   expect(printed.header[1]).toBe(true);
+  // without a caption there is no "continued" line
+  await expect(page.locator(".caption-cont")).toHaveCount(0);
+});
+
+/** The "continued" lines drawn on each sheet, and whether each sits above its part's repeated header row. */
+function continued() {
+  return [...document.querySelectorAll<HTMLElement>("div.sheet")].map((s) => {
+    const line = s.querySelector<HTMLElement>(".caption-cont");
+    const head = s.querySelector<HTMLElement>("tr.repeat");
+    return {
+      text: line?.textContent ?? null,
+      above: !!line && !!head && line.getBoundingClientRect().bottom <= head.getBoundingClientRect().top + 0.5,
+    };
+  });
+}
+
+test("a captioned table says it is continued on the pages it runs on to, on screen and in print", async ({ page }) => {
+  await openDoc(page, [
+    { id: "a", kind: "math", at: [0, 0], expr: "a:=1" },
+    { ...table, caption: { text: "Loads on the beam" } },
+  ]);
+  await expect(sheet(page, 1).locator(".caption-cont")).toHaveText("Table 1 (continued)");
+  await expect(sheet(page, 0).locator(".caption-cont")).toHaveCount(0);
+  const onScreen = await page.evaluate(continued);
+  onScreen.slice(1).forEach((c, k) => {
+    if (c.text) expect(c.above, `above the header row on page ${k + 2}`).toBe(true);
+  });
+  // the rows still fit their pages, the line taken into account
+  const rows = await page.evaluate(placement);
+  expect(rows.outside).toEqual([]);
+  expect(rows.pages.flat()).toEqual(Array.from({ length: ROWS }, (_, i) => `r${i + 1}`));
+  // the full caption once, under the table's last part
+  await expect(page.locator(".caption:not(.caption-cont)").filter({ visible: true })).toHaveCount(1);
+
+  await page.evaluate((fn) => {
+    const w = window as unknown as Record<string, unknown>;
+    w.print = () => (w.__printed = new Function(`return (${fn})()`)());
+  }, `() => ({ rows: (${placement.toString()})(), cont: (${continued.toString()})() })`);
+  await page.evaluate(() =>
+    (window as unknown as { __quire: { runCommand: (id: string) => void } }).__quire.runCommand("export_pdf"),
+  );
+  await expect.poll(() => page.evaluate(() => !!(window as unknown as Record<string, unknown>).__printed)).toBe(true);
+  const printed = (await page.evaluate(() => (window as unknown as Record<string, unknown>).__printed)) as {
+    rows: ReturnType<typeof placement>;
+    cont: ReturnType<typeof continued>;
+  };
+  expect(printed.rows.outside).toEqual([]);
+  expect(printed.cont[0].text).toBeNull();
+  expect(printed.cont[1]).toEqual({ text: "Table 1 (continued)", above: true });
 });
 
 test("a cell of a split table edits in place on its later page", async ({ page }) => {
@@ -182,4 +231,68 @@ test("a tall text region splits between two lines", async ({ page }) => {
   expect(seen.drawn).toBe(seen.lines);
   // and each later part breaks the text into the same lines as the first
   expect(seen.sameLines).toBe(true);
+});
+
+/** How many lines of the text region `id` each of its parts draws, first part first, and in all. */
+function linesPerPart(id: string) {
+  const count = (root: Element, top: number, bottom: number) => {
+    const range = document.createRange();
+    range.selectNodeContents(root);
+    const mid = (r: DOMRect) => (r.top + r.bottom) / 2;
+    const tops = [...range.getClientRects()]
+      .filter((r) => r.height && mid(r) > top && mid(r) < bottom)
+      .map((r) => r.top)
+      .sort((a, b) => a - b);
+    // the pieces of one line start within a few px of each other
+    return tops.filter((t, i) => i === 0 || t - tops[i - 1] > 3).length;
+  };
+  const primary = document.querySelector<HTMLElement>(`[data-region="${id}"]`)!;
+  const box = primary.getBoundingClientRect();
+  const z = box.height / primary.offsetHeight;
+  const clip = /inset\([^ ]+ [^ ]+ ([\d.]+)px/.exec(getComputedStyle(primary).clipPath);
+  const parts = [count(primary.querySelector(".text-body")!, box.top, box.bottom - (clip ? Number(clip[1]) : 0) * z)];
+  for (const w of document.querySelectorAll(`[data-part-of="${id}"] .part-window`)) {
+    const rc = w.getBoundingClientRect();
+    parts.push(count(w.querySelector(".text-body")!, rc.top, rc.bottom));
+  }
+  return { parts, total: count(primary.querySelector(".text-body")!, -Infinity, Infinity) };
+}
+
+test("text shorter than a page splits at a page's foot with two lines or more on each side (#10)", async ({ page }) => {
+  const text = sentences.split(" Sentence 71 ")[0];
+  // its height and lines on this machine, then placed so that all but its last line would fit on page 1
+  await openDoc(page, [{ id: "m", kind: "text", at: [0, 0], text }]);
+  await expect(page.locator('[data-region="m"]')).toContainText("Sentence 70");
+  const measure = () =>
+    page.evaluate(async () => {
+      // once the document's fonts are in: the text wraps differently before
+      await document.fonts.ready;
+      const el = document.querySelector<HTMLElement>('[data-region="m"]')!;
+      const range = document.createRange();
+      range.selectNodeContents(el.querySelector(".text-body")!);
+      const lines = new Set([...range.getClientRects()].filter((r) => r.height).map((r) => Math.round(r.top))).size;
+      return { h: el.offsetHeight, lines, H: document.querySelector<HTMLElement>(".content-box")!.offsetHeight };
+    });
+  // the same twice in a row: settled
+  let m = await measure();
+  await expect
+    .poll(async () => {
+      const [before, now] = [m, await measure()];
+      m = now;
+      return now.h === before.h && now.lines === before.lines;
+    })
+    .toBe(true);
+  rmSync(dir, { recursive: true, force: true });
+  const y = Math.floor((m.H - m.h + (m.h / m.lines) * 0.6) / 9) * 9;
+  await openDoc(page, [{ id: "x", kind: "text", at: [0, y], text }]);
+  await expect(sheet(page, 1).locator('[data-part-of="x"]')).toBeVisible();
+  const { parts, total } = await page.evaluate(linesPerPart, "x");
+  expect(parts.length).toBe(2);
+  // every line once; the next page gets two (or a few more, if the measurement above was a
+  // little off), never the lone last one
+  expect(parts[0] + parts[1]).toBe(total);
+  expect(parts[1]).toBeGreaterThanOrEqual(2);
+  expect(parts[1]).toBeLessThan(6);
+  // and it stays split: the first part on page 1
+  await expect(sheet(page, 0).locator('[data-region="x"]')).toBeVisible();
 });
