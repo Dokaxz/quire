@@ -1,6 +1,7 @@
 // End to end: the toolbar's Text button while typing math (#152), the errors menu listing every
 // error it counts and no error on an empty line (#151), and Settings ▸ Theme in a browser (#150).
 import { expect, type Page, test } from "@playwright/test";
+import { classicMath } from "./prefs";
 
 async function blank(page: Page) {
   await page.goto("/");
@@ -20,6 +21,7 @@ test("Text in the toolbar turns the math being typed into text", async ({ page }
 });
 
 test("the errors menu lists an error in a solve block's line", async ({ page }) => {
+  await classicMath(page);
   await page.goto("/");
   await page.getByRole("button", { name: /Blank document/ }).click();
   await page.getByRole("button", { name: "Insert" }).click();

@@ -1,5 +1,6 @@
 // End to end: the editor's keyboard states, typed as a user would (WebKit, `quire serve`).
 import { expect, type Page, test } from "@playwright/test";
+import { classicMath } from "./prefs";
 
 const regions = (page: Page) => page.locator(".region");
 
@@ -41,6 +42,7 @@ test("Select All hides the insertion point", async ({ page }) => {
 });
 
 test("Tab leaves an untouched unit list alone and moves on", async ({ page }) => {
+  await classicMath(page);
   await blank(page);
   await page.keyboard.type("q:=12 kN/m=");
   await expect(page.locator(".completion.units")).toBeVisible();
@@ -52,6 +54,7 @@ test("Tab leaves an untouched unit list alone and moves on", async ({ page }) =>
 });
 
 test("a typed = after : survives a Tab in between", async ({ page }) => {
+  await classicMath(page);
   await blank(page);
   await page.keyboard.type("f(?):");
   await page.keyboard.press("Tab");

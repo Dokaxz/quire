@@ -3,6 +3,7 @@
 // list opens after two letters, and a definition that hides a unit or constant is marked.
 import { expect, type Page, test } from "@playwright/test";
 import { audit } from "./axe";
+import { classicMath } from "./prefs";
 
 const regions = (page: Page) => page.locator(".region");
 const input = (page: Page) => page.locator(".math-input");
@@ -25,6 +26,7 @@ async function typeLines(page: Page, lines: string[], keepLast = false) {
 }
 
 test("G is the constant; after G := 5, Ctrl+Space on G offers the constant back as #G", async ({ page }) => {
+  await classicMath(page);
   await blank(page);
   await typeLines(page, ["G="]);
   await expect(regions(page).nth(0).locator(".k")).toHaveText("G");
@@ -52,6 +54,7 @@ test("G is the constant; after G := 5, Ctrl+Space on G offers the constant back 
 });
 
 test("on a Mac ⌥Space opens the list too, and types nothing", async ({ page }) => {
+  await classicMath(page);
   // the test browser reports itself as a Mac
   await blank(page);
   await typeLines(page, ["G:=5", "y:=G"], true);
@@ -67,6 +70,7 @@ test("on a Mac ⌥Space opens the list too, and types nothing", async ({ page })
 });
 
 test("⌥Enter on a name cycles your variable to the unit, and undo puts it back", async ({ page }) => {
+  await classicMath(page);
   await blank(page);
   await typeLines(page, ["T:=300", "x:=2T="], true);
   await expect(regions(page).nth(1).locator(".res")).toHaveText("600");
@@ -86,6 +90,7 @@ test("⌥Enter on a name cycles your variable to the unit, and undo puts it back
 test("the soft list opens after two letters, narrows as you type, and Enter still finishes the line", async ({
   page,
 }) => {
+  await classicMath(page);
   await blank(page);
   await typeLines(page, ["width:=3", "wi"], true);
   const list = names(page);

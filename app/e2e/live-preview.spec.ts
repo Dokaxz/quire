@@ -1,6 +1,7 @@
 // End to end: the formula being typed stays typeset at every keystroke, with □ for what is still
 // missing, units keep their colour, and opening a formula doesn't move it on the page (#164).
 import { expect, type Page, test } from "@playwright/test";
+import { classicMath } from "./prefs";
 
 async function blank(page: Page) {
   await page.goto("/");
@@ -35,6 +36,7 @@ test("a unit keeps its colour while the line after it is unfinished", async ({ p
 });
 
 test("opening a formula to edit it doesn't move it on the page", async ({ page }) => {
+  await classicMath(page);
   await blank(page);
   await page.keyboard.type("M:=q*L^2/8");
   await page.keyboard.press("Escape");
@@ -55,6 +57,7 @@ test("opening a formula to edit it doesn't move it on the page", async ({ page }
 });
 
 test("brackets and quotes close themselves, and the closer typed anyway steps past", async ({ page }) => {
+  await classicMath(page);
   await blank(page);
   const input = page.locator(".math-input");
   await page.keyboard.type("M:=q*(L-x");
@@ -70,6 +73,7 @@ test("brackets and quotes close themselves, and the closer typed anyway steps pa
 });
 
 test("the bracket pair at the caret is highlighted, and one not closed yet is faint", async ({ page }) => {
+  await classicMath(page);
   await blank(page);
   await page.keyboard.type("a:=2*(b+c");
   const line = editing(page).locator(".math-line");

@@ -1,15 +1,10 @@
 // End to end: inline math inside text, typed into the typeset formula itself (#165, phase 3b), with
-// Settings ▸ Editing ▸ Edit math in place on. ← → go from the text into a formula and out again,
+// the in-place math editor on. ← → go from the text into a formula and out again,
 // a click goes where it lands, Esc and Enter return to the text, one undo history serves both,
 // and nothing in the paragraph moves while the caret goes in and out. The keys:
 // docs/07-math-editing.md § Inline math in text.
 import { expect, type Page, test } from "@playwright/test";
-
-const inPlace = (page: Page) =>
-  page.addInitScript(() => {
-    const prefs = JSON.parse(localStorage.getItem("quire.prefs") ?? "{}");
-    localStorage.setItem("quire.prefs", JSON.stringify({ ...prefs, mathInPlace: true }));
-  });
+import { classicMath } from "./prefs";
 
 /** A blank document with a text region holding this Djot, pasted as another Quire window would. */
 async function withText(page: Page, text: string, width?: number) {
@@ -78,8 +73,6 @@ const textCaret = (page: Page) =>
 const box = async (page: Page, selector: string) => (await page.locator(selector).first().boundingBox())!;
 
 test.describe("edited in place", () => {
-  test.beforeEach(({ page }) => inPlace(page));
-
   test("a sentence typed with inline math: q*L^2/8 is a fraction as it is typed, → goes back to the text", async ({
     page,
   }) => {
@@ -276,8 +269,6 @@ test.describe("edited in place", () => {
 });
 
 test.describe("edited in place, where things are", () => {
-  test.beforeEach(({ page }) => inPlace(page));
-
   test("a formula whose result can't be worked out keeps its = □: starting and ending the text's edit moves nothing", async ({
     page,
   }) => {
@@ -353,6 +344,7 @@ test.describe("edited in place, where things are", () => {
 });
 
 test("with the setting off, inline math is edited as linear text in a box, as before", async ({ page }) => {
+  await classicMath(page);
   await withText(page, "A load $`a/b` on it.");
   await edit(page, "load");
   const chip = editor(page).locator(".qmath-chip input");

@@ -5,6 +5,7 @@ import { deflateRawSync } from "node:zlib";
 import { expect, type Page, test } from "@playwright/test";
 import { audit } from "./axe";
 import { exportWord, pngSize } from "./docx";
+import { classicMath } from "./prefs";
 
 const regions = (page: Page) => page.locator(".region");
 
@@ -122,6 +123,8 @@ test("Export as Word downloads a .docx written by the WebAssembly engine, plots 
 });
 
 test("Ctrl+Z undoes typing inside a math region, and Ctrl+Shift+Z redoes it", async ({ page }) => {
+  await classicMath(page);
+  await page.reload(); // the page was already open when the preference was set
   await page.getByRole("button", { name: /Blank document/ }).click();
   await page.mouse.click(700, 250);
   const math = page.getByRole("textbox", { name: "Math", exact: true });

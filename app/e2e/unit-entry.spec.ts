@@ -4,6 +4,7 @@
 // is a unit; and the units after `=` are searched the same way.
 import { expect, type Page, test } from "@playwright/test";
 import { audit } from "./axe";
+import { classicMath } from "./prefs";
 
 const regions = (page: Page) => page.locator(".region");
 const input = (page: Page) => page.locator(".math-input");
@@ -29,6 +30,7 @@ async function arrowTo(page: Page, list: ReturnType<typeof names>, start: RegExp
 }
 
 test("after a number, C offers °C; ↓ and Enter put it in, and T is 20 °C", async ({ page }) => {
+  await classicMath(page);
   await blank(page);
   await page.keyboard.type("T:=20 C");
   const list = names(page);
@@ -54,6 +56,7 @@ test("after a number, C offers °C; ↓ and Enter put it in, and T is 20 °C", a
 });
 
 test("with a quote typed, the units written only quoted are listed, quote and all", async ({ page }) => {
+  await classicMath(page);
   await blank(page);
   await page.keyboard.type("A:=5 'C");
   const list = names(page);

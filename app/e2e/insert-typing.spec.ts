@@ -7,6 +7,7 @@
 // browser does: it inserts and then puts the keys into the hidden field in the same task,
 // before anything can have moved focus. Two tests also use real key presses.
 import { expect, type Page, test } from "@playwright/test";
+import { classicMath } from "./prefs";
 
 /** A blank document with the insertion point on the page. */
 async function blank(page: Page) {
@@ -136,6 +137,7 @@ test("typing with real key presses right after ⌥⌘T reaches the table, in ord
 });
 
 test("typing right after ⇧⌘M reaches the new math region", async ({ page }) => {
+  await classicMath(page);
   await blank(page);
   await atOnce(page, { shortcut: { key: "m", shift: true } }, [{ text: "q := 12 kN/m" }]);
   await expect(page.locator(".region.editing input")).toHaveValue("q := 12 kN/m");
