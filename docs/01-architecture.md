@@ -124,7 +124,7 @@ Keeps SMath/Mathcad semantics users know, with a modern implementation:
 
 > **What was built:**
 >
-> - **Math is MathML** (`app/src/math.ts`, AST → MathML), with bundled STIX Two fonts (`QuireMath.woff` and `QuireText-*.woff`). There is no `quire-layout` crate and no `rustybuzz`. MathML in WebKit turned out good enough for worksheets, and it gives screen readers and copy to other apps something they understand.
+> - **Math is MathML** (`app/src/math.ts`, AST → MathML), with bundled STIX Two fonts (`QuireMath.ttf` and `QuireText-*.ttf`). There is no `quire-layout` crate and no `rustybuzz`. MathML in WebKit turned out good enough for worksheets, and it gives screen readers and copy to other apps something they understand.
 > - **2D plots are SVG** (`Plot.tsx`), and **3D plots are Canvas 2D** (`Plot3D.tsx`, `geom3d.ts`): the engine samples, the front end draws. SVG prints as vectors and stays sharp at any zoom without redrawing.
 > - **PDF comes from WebKit's print engine** rendering the page view, so it matches the page view exactly, with vector, selectable text. On macOS and Linux the app then finishes the file with `lopdf` (`app/src-tauri/src/pdf.rs`: details, bookmarks, links, page labels, smaller photos). There is no `krilla` and no Rust PDF renderer: without a Rust layout tree there was nothing for it to render from, and the print engine already gave what users asked for.
 

@@ -4,14 +4,14 @@
     python3 tools/build-text-font.py path/to/STIXTwoText.ttf path/to/STIXTwoText-Italic.ttf
     python3 tools/build-text-font.py --sans path/to/source-sans/TTF
 
-Quire Text (QuireText-*.woff), the serif of typeset documents, comes from STIX Two Text's variable
+Quire Text (QuireText-*.ttf), the serif of typeset documents, comes from STIX Two Text's variable
 fonts (a weight axis, 400 to 700), version 2.13 as STIX Two Math, from
 https://github.com/stipub/stixfonts (macOS ships the same files in
 /System/Library/Fonts/Supplemental). STIX Two Text is the text face designed with the math
 font: the same x-height (473/1000) and cap height (657/1000), so text and math set at one size
 line up, letter for letter.
 
-Quire Sans (QuireSans-*.woff), the Sans preset (app/src/typography.ts), comes from Source Sans 3,
+Quire Sans (QuireSans-*.ttf), the Sans preset (app/src/typography.ts), comes from Source Sans 3,
 version 3.052, the static TrueType fonts of
 https://github.com/adobe-fonts/source-sans/releases/download/3.052R/TTF-source-sans-3.052R.zip
 (SHA-256 1b0dd1ec44b39f1dd98bbd153a1a3815f083639874ddee02c842bd601bad3d21): pass its TTF folder.
@@ -79,7 +79,7 @@ def rename(font: TTFont, family: str, style: str, source: str) -> None:
 
 
 def save(font: TTFont, family: str, style: str, source: str, out_dir: Path) -> None:
-    """Subset, rename and write one style as WOFF."""
+    """Subset, rename and write one style as TrueType."""
     for table in ("STAT", "DSIG"):
         if table in font:
             del font[table]
@@ -97,8 +97,10 @@ def save(font: TTFont, family: str, style: str, source: str, out_dir: Path) -> N
     sub.populate(unicodes=subset.parse_unicodes(UNICODES))
     sub.subset(font)
     rename(font, family, style, source)
-    out = out_dir / f"{family.replace(' ', '')}-{style.replace(' ', '')}.woff"
-    font.flavor = "woff"
+    out = out_dir / f"{family.replace(' ', '')}-{style.replace(' ', '')}.ttf"
+    # plain TrueType, not WOFF: WebKitGTK hands a WOFF to FreeType as it is, and Skia's PDF
+    # export then draws its glyphs as Type 3 outlines instead of embedding the font
+    font.flavor = None
     font.save(out)
     print(f"{out} ({out.stat().st_size // 1024} KB, {len(font.getGlyphOrder())} glyphs)")
 

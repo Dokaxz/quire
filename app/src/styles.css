@@ -2,7 +2,7 @@
    and small font subsets in exported PDFs. */
 @font-face {
   font-family: "Quire Math";
-  src: url("./fonts/QuireMath.woff") format("woff");
+  src: url("./fonts/QuireMath.ttf") format("truetype");
   font-display: block;
 }
 
@@ -10,27 +10,27 @@
    of typeset documents (typography.ts). Blocking, like the math: region heights are measured. */
 @font-face {
   font-family: "Quire Text";
-  src: url("./fonts/QuireText-Regular.woff") format("woff");
+  src: url("./fonts/QuireText-Regular.ttf") format("truetype");
   font-display: block;
 }
 
 @font-face {
   font-family: "Quire Text";
-  src: url("./fonts/QuireText-Italic.woff") format("woff");
+  src: url("./fonts/QuireText-Italic.ttf") format("truetype");
   font-style: italic;
   font-display: block;
 }
 
 @font-face {
   font-family: "Quire Text";
-  src: url("./fonts/QuireText-Bold.woff") format("woff");
+  src: url("./fonts/QuireText-Bold.ttf") format("truetype");
   font-weight: 600 700;
   font-display: block;
 }
 
 @font-face {
   font-family: "Quire Text";
-  src: url("./fonts/QuireText-BoldItalic.woff") format("woff");
+  src: url("./fonts/QuireText-BoldItalic.ttf") format("truetype");
   font-weight: 600 700;
   font-style: italic;
   font-display: block;
@@ -40,27 +40,27 @@
    Quire Math, whose x-height it shares within 3 %. Loaded only by documents that use it. */
 @font-face {
   font-family: "Quire Sans";
-  src: url("./fonts/QuireSans-Regular.woff") format("woff");
+  src: url("./fonts/QuireSans-Regular.ttf") format("truetype");
   font-display: block;
 }
 
 @font-face {
   font-family: "Quire Sans";
-  src: url("./fonts/QuireSans-Italic.woff") format("woff");
+  src: url("./fonts/QuireSans-Italic.ttf") format("truetype");
   font-style: italic;
   font-display: block;
 }
 
 @font-face {
   font-family: "Quire Sans";
-  src: url("./fonts/QuireSans-Bold.woff") format("woff");
+  src: url("./fonts/QuireSans-Bold.ttf") format("truetype");
   font-weight: 600 700;
   font-display: block;
 }
 
 @font-face {
   font-family: "Quire Sans";
-  src: url("./fonts/QuireSans-BoldItalic.woff") format("woff");
+  src: url("./fonts/QuireSans-BoldItalic.ttf") format("truetype");
   font-weight: 600 700;
   font-style: italic;
   font-display: block;

@@ -356,10 +356,6 @@ fn the_pdf_is_printed_at_the_page_views_size() -> TestResult {
 fn fonts(doc: &Document) -> TestResult<Vec<(String, String, String, usize)>> {
     let mut found = Vec::new();
     for dict in font_dicts(doc) {
-        let name = |d: &Dictionary| {
-            d.get(b"BaseFont").and_then(Object::as_name).map(|n| String::from_utf8_lossy(n).into_owned())
-        };
-        let Ok(base) = name(dict) else { continue };
         let subtype = String::from_utf8_lossy(dict.get(b"Subtype").and_then(Object::as_name).unwrap_or(b"?"))
             .into_owned();
         // a composite (Type0) font keeps its descriptor on its descendant
@@ -376,6 +372,15 @@ fn fonts(doc: &Document) -> TestResult<Vec<(String, String, String, usize)>> {
             .ok()
             .and_then(|o| doc.dereference(o).ok())
             .and_then(|(_, o)| o.as_dict().ok());
+        // a Type 3 font has no BaseFont: its descriptor, if it has one, names the face it was drawn from
+        let name = |d: &Dictionary, key: &[u8]| {
+            d.get(key).and_then(Object::as_name).map(|n| String::from_utf8_lossy(n).into_owned()).ok()
+        };
+        let Some(base) = name(dict, b"BaseFont").or_else(|| descriptor.and_then(|d| name(d, b"FontName")))
+        else {
+            found.push(("(unnamed)".into(), subtype, "none".into(), 0));
+            continue;
+        };
         let mut file = ("none".to_string(), 0);
         for kind in [b"FontFile2".as_slice(), b"FontFile3", b"FontFile"] {
             if let Some(stream) = descriptor
@@ -432,6 +437,60 @@ fn font_dicts(doc: &Document) -> Vec<&Dictionary> {
         if let Some(resources) = page.get(b"Resources").ok().and_then(|r| dict_of(doc, r)) {
             walk(doc, resources, 0, &mut out);
         }
+    }
+    out
+}
+
+/// How many text-showing operators (`Tj`, `TJ`, …) each font is used for, by name without the
+/// subset tag: what the pages draw with, not only what the file holds. Follows form XObjects.
+fn fonts_drawn(doc: &Document) -> std::collections::BTreeMap<String, usize> {
+    fn walk(
+        doc: &Document,
+        content: &[u8],
+        resources: Option<&Dictionary>,
+        depth: usize,
+        out: &mut std::collections::BTreeMap<String, usize>,
+    ) {
+        let Ok(ops) = Content::decode(content) else { return };
+        let font_name = |key: &[u8]| {
+            let f = dict_of(doc, dict_of(doc, resources?.get(b"Font").ok()?)?.get(key).ok()?)?;
+            let descriptor = f.get(b"FontDescriptor").ok().and_then(|d| dict_of(doc, d));
+            let name =
+                f.get(b"BaseFont").ok().or_else(|| descriptor?.get(b"FontName").ok())?.as_name().ok()?;
+            let name = String::from_utf8_lossy(name).into_owned();
+            Some(name.split_once('+').map_or(name.clone(), |(_, n)| n.to_string()))
+        };
+        let mut current = String::from("(none)");
+        for op in &ops.operations {
+            match op.operator.as_str() {
+                "Tf" => {
+                    let key = op.operands.first().and_then(|n| n.as_name().ok());
+                    current = key.and_then(font_name).unwrap_or_else(|| "(unknown)".into());
+                }
+                "Tj" | "TJ" | "'" | "\"" => *out.entry(current.clone()).or_default() += 1,
+                "Do" if depth < 8 => {
+                    let form = op
+                        .operands
+                        .first()
+                        .and_then(|n| n.as_name().ok())
+                        .and_then(|n| dict_of(doc, resources?.get(b"XObject").ok()?)?.get(n).ok())
+                        .and_then(|o| o.as_reference().ok())
+                        .and_then(|id| doc.get_object(id).ok()?.as_stream().ok());
+                    if let Some(form) = form {
+                        let res = form.dict.get(b"Resources").ok().and_then(|r| dict_of(doc, r));
+                        let bytes = form.decompressed_content().unwrap_or_else(|_| form.content.clone());
+                        walk(doc, &bytes, res.or(resources), depth + 1, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut out = std::collections::BTreeMap::new();
+    for page in doc.page_iter() {
+        let resources = doc.get_dictionary(page).ok().and_then(|p| p.get(b"Resources").ok());
+        let resources = resources.and_then(|r| dict_of(doc, r));
+        walk(doc, &doc.get_page_content(page), resources, 0, &mut out);
     }
     out
 }
@@ -493,6 +552,12 @@ fn a_sans_document_embeds_small_truetype_subsets_of_quire_sans() -> TestResult {
     if fonts.is_empty() {
         eprintln!("no fonts found: {}", summary(&doc));
     }
+    // and the text is set in them: most of what is shown is in Quire Sans
+    let drawn = fonts_drawn(&doc);
+    eprintln!("text-showing operators by font: {drawn:?}");
+    let in_sans: usize = drawn.iter().filter(|(n, _)| n.starts_with("QuireSans-")).map(|(_, k)| k).sum();
+    let all: usize = drawn.values().sum();
+    assert!(in_sans * 2 > all, "{in_sans} of {all} pieces of text in Quire Sans: {drawn:?}");
     let sans: Vec<_> = fonts.iter().filter(|f| f.0.starts_with("QuireSans-")).collect();
     let styles: std::collections::BTreeSet<&str> = sans.iter().map(|f| f.0.as_str()).collect();
     for style in ["QuireSans-Regular", "QuireSans-Italic", "QuireSans-Bold", "QuireSans-BoldItalic"] {
