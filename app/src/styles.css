@@ -3489,6 +3489,27 @@ ms.str {
   }
 }
 
+/* In a narrow window the Inspector floats over the page area instead of narrowing it, so the
+   sheet keeps its width (#156); it still slides away as before. */
+@container main (max-width: 1000px) {
+  .workspace {
+    position: relative;
+  }
+
+  .inspector {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 45;
+    box-shadow: -6px 0 18px rgba(0, 0, 0, 0.12);
+  }
+
+  .inspector.collapsed {
+    box-shadow: none;
+  }
+}
+
 @container main (max-width: 640px) {
   .status .segmented,
   .status .zoom {

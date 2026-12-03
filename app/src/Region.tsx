@@ -1197,6 +1197,12 @@ export function RegionBox(props: RegionProps) {
         "clip-path": clip(),
         ...printedHeight(),
       }}
+      onPointerOver={(e) => {
+        // a result's unit can be clicked: say so (the unit is MathML, so the tooltip is set when pointed at)
+        const u = (e.target as Element).closest?.(".res .u");
+        if (u && !editing() && state.views[r().id]?.unitChoices?.length)
+          u.setAttribute("title", "Click to show in another unit");
+      }}
       onPointerDown={(e) => {
         // inside the region being edited, clicks belong to the editor, not the canvas
         if (editing()) return e.stopPropagation();

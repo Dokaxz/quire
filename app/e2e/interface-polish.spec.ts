@@ -159,3 +159,23 @@ test("in a narrow window the floating bar keeps inside the page area, the rest u
   const pop = page.getByRole("dialog", { name: "More formatting" });
   await expect(pop.getByRole("button", { name: "Align left" })).toBeVisible();
 });
+
+test("a result's unit says it can be clicked, and the Inspector floats in a narrow window (#156)", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 700 });
+  await blank(page);
+  await page.keyboard.type("F := 5 kN");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("F + 1 kN =");
+  await page.keyboard.press("Escape");
+  const unit = page.locator(".region.math:not(.editing) .res .u").last();
+  await unit.hover();
+  await expect(unit).toHaveAttribute("title", "Click to show in another unit");
+  await expect(unit).toHaveCSS("cursor", "pointer");
+  // opening the Inspector overlays the page area rather than narrowing it
+  const before = (await page.locator(".viewport").boundingBox())!;
+  await page.keyboard.press("ControlOrMeta+Alt+i");
+  const insp = page.locator(".inspector");
+  await expect(insp).toHaveCSS("position", "absolute");
+  await expect.poll(async () => (await insp.boundingBox())!.x).toBeLessThan(900 - 250);
+  expect((await page.locator(".viewport").boundingBox())!.width).toBe(before.width);
+});
