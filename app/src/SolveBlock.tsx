@@ -205,8 +205,8 @@ function Line(props: { r: Region; at: LineRef; text: string }) {
       ? mathml(input, shows() ? v!.result : null, v!.units, v!.constants, false, nameMarks(v!), brackets)
       : null;
   };
-  // Settings ▸ Editing ▸ Edit math in place: the line itself is the editor (MathInPlace.tsx)
-  const inPlace = createMemo(() => editing() && untrack(() => prefs.mathInPlace));
+  // Settings ▸ Editing ▸ Math editor (in place): the line itself is the editor (MathInPlace.tsx)
+  const inPlace = createMemo(() => editing() && untrack(() => prefs.mathEditor === "inPlace"));
   const said = () => {
     const v = view();
     return {

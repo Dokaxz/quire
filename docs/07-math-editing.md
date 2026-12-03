@@ -619,7 +619,7 @@ What phase 2 must take care of:
 
 ## Phase 2: the editor on the page
 
-Built behind Settings ▸ Editing ▸ Edit math in place (preview), off by default; off is the linear editor as before.
+Built behind a setting at first (0.7, off by default). **It is now the default:** Settings ▸ Editing ▸ Math editor is "In place (typeset)", and "Text line (classic)" is the linear editor as before. Everyone is moved to in place once: the old `mathInPlace` preference is dropped and `mathEditor` replaces it (`settings.ts`, `parsePrefs`), so a later choice of the classic editor sticks.
 
 - **Drawn as stored.** `mathDraw.ts` reads each row with `traceRow` (the parser port, recording where each expression comes from), adds the brackets the stored text will have (`withPrintedBrackets`, which covers `bracketed`), and draws it with math.ts's own code, adding only `data-*` attributes. `mathTree.engine.test.ts` checks that every formula in the repository is drawn exactly as the view draws it when an edit starts and when it ends. Brackets filling a slot the caret is not in become the slot's at once (`settleSlots`).
 - **Rows that don't read** (`a, b`) are drawn as their parts between the separators, so what is typed is always drawn where it is typed.

@@ -2,6 +2,7 @@
 // with recent ones first, and the Welcome screen previews each template.
 import { expect, type Page, test } from "@playwright/test";
 import { audit } from "./axe";
+import { classicMath } from "./prefs";
 
 // (with nothing to format it is no toolbar to a screen reader, so found by its class)
 const bar = (page: Page) => page.locator(".formatbar");
@@ -60,6 +61,7 @@ test("the format bar floats: text controls only with text in context, and the pa
 });
 
 test("the format bar moves out of the way of the caret", async ({ page }) => {
+  await classicMath(page);
   await blank(page);
   await page.getByRole("button", { name: "Canvas", exact: true }).click();
   // type at the top of the page area, right where the bar would float
@@ -79,6 +81,7 @@ test("the format bar moves out of the way of the caret", async ({ page }) => {
 });
 
 test("the galleries insert into the selected math", async ({ page }) => {
+  await classicMath(page);
   await blank(page);
   await page.keyboard.type("a:=2");
   await page.keyboard.press("Escape");

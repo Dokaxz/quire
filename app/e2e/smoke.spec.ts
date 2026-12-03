@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { classicMath } from "./prefs";
 
 const regions = (page: Page) => page.locator(".region");
 
@@ -107,6 +108,7 @@ test("a word followed by a space becomes text", async ({ page }) => {
 });
 
 test("nothing typed right after a region starts is lost, with results slow to come", async ({ page }) => {
+  await classicMath(page);
   // a busy machine: each evaluation answers late, so typing runs ahead of the results
   await page.route("**/api/report", async (route) => {
     await new Promise((r) => setTimeout(r, 150));

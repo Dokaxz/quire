@@ -938,7 +938,7 @@ export interface EditorHooks {
   /** The text region's id, for its inline math (`<id>:m<n>`). */
   region?: string;
   /**
-   * With Settings ▸ Editing ▸ Edit math in place on: the node view that draws a formula typeset
+   * In place (the default): the node view that draws a formula typeset
    * and is typed into as it is (MathInText.tsx). Without it, a formula is a box of linear text.
    */
   formula?: (
@@ -1004,7 +1004,7 @@ export function createEditor(host: HTMLElement, content: string | { text: string
       keymap(baseKeymap),
     ],
   });
-  // Settings ▸ Editing ▸ Edit math in place: formulas drawn typeset and typed into as they are
+  // Settings ▸ Editing ▸ Math editor (in place): formulas drawn typeset and typed into as they are
   const typeset = !!hooks.formula && hooks.region !== undefined;
   const formulas = new Set<FormulaView>();
   const textHost: TextHost = {
