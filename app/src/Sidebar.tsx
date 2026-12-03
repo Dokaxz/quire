@@ -167,13 +167,23 @@ function itemMenu(node: NbNode | null, x: number, y: number) {
       { label: "Rename", shortcut: "F2", run: go(() => setNb("renaming", node.rel)) },
       { label: "Move to…", run: go(() => askMove([node.rel])) },
       null,
-      { label: "No Colour", checked: !node.color, run: go(() => void setStyle(node.rel, { color: null })) },
-      ...COLORS.map(([name, c]) => ({
-        label: name,
-        swatch: c,
-        checked: node.color === c,
-        run: go(() => void setStyle(node.rel, { color: c })),
-      })),
+      {
+        label: "Colour",
+        dots: [
+          {
+            label: "No Colour",
+            color: null,
+            checked: !node.color,
+            run: go(() => void setStyle(node.rel, { color: null })),
+          },
+          ...COLORS.map(([name, c]) => ({
+            label: name,
+            color: c,
+            checked: node.color === c,
+            run: go(() => void setStyle(node.rel, { color: c })),
+          })),
+        ],
+      },
       null,
       { label: "Move to Trash…", shortcut: trashKey, run: go(() => askTrash([node.rel])) },
     ];
