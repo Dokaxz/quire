@@ -633,3 +633,21 @@ fn a_substituted_line_is_a_word_equation_with_delimiters() -> TestResult {
     assert!(words(&num).contains("20\u{2009}mm"), "{}", words(&num));
     Ok(())
 }
+
+/// A choice (docs/02-file-format.md §4.12) is written as the page prints it: its definition with
+/// the option picked, no list.
+#[test]
+fn a_choice_is_its_definition_with_the_option_picked() -> TestResult {
+    let doc = serde_json::json!({"format": "quire/1", "regions": [
+        {"id": "t", "kind": "table", "at": [0, 0], "name": "W", "header": {"row": true},
+         "rows": [["Section", "A"], ["W200×20", "2500 mm^2"], ["W310×52", "6600 mm^2"]]},
+        {"id": "c", "kind": "choice", "at": [0, 120], "name": "sec", "source": "W", "value": "W310×52"},
+        {"id": "d", "kind": "choice", "at": [0, 160], "name": "d", "options": ["10 mm", "12 mm"], "value": "12 mm"}
+    ]});
+    let opts = DocxOptions { flat_units: true, ..DocxOptions::default() };
+    let files = unpack(&crate::export_docx(&doc, &opts, None)?)?;
+    let xml = Xml::parse(text(&files, "word/document.xml")?)?;
+    let eqs: Vec<String> = xml.descendants().filter(|n| is(n, M, "oMath")).map(|n| words(&n)).collect();
+    assert_eq!(eqs, ["sec≔W310×52".to_string(), "d≔12\u{2009}mm".to_string()]);
+    Ok(())
+}

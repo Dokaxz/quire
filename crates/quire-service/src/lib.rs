@@ -21,9 +21,9 @@ use base64::Engine;
 use quire_ast::{Expr, parse};
 use quire_doc::Document;
 use quire_eval::{
-    Animate, DisplaySettings, DisplaySpec, Fix, Marker, MathInput, Notation, Outcome, Plot3Input, PlotInput,
-    PlotOutcome, Series3Input, Series3Outcome, SeriesInput, SeriesOutcome, Shape, SolvePart, TableInput,
-    Worksheet,
+    Animate, ChoiceInput, ChoiceSource, DisplaySettings, DisplaySpec, Fix, Marker, MathInput, Notation,
+    Outcome, Plot3Input, PlotInput, PlotOutcome, Series3Input, Series3Outcome, SeriesInput, SeriesOutcome,
+    Shape, SolvePart, TableInput, Worksheet,
 };
 use serde::Serialize;
 use serde_json::{Value as Json, json};
@@ -367,6 +367,7 @@ pub fn math_inputs(doc: &Document, tables: bool) -> Vec<MathInput> {
                         plot: None,
                         symbolic,
                         solve: None,
+                        choice: None,
                     });
                 }
             }
@@ -388,6 +389,7 @@ pub fn math_inputs(doc: &Document, tables: bool) -> Vec<MathInput> {
                         plot: None,
                         symbolic,
                         solve: None,
+                        choice: None,
                     });
                 }
             }
@@ -402,6 +404,7 @@ pub fn math_inputs(doc: &Document, tables: bool) -> Vec<MathInput> {
                     plot: None,
                     symbolic: false,
                     solve: None,
+                    choice: None,
                 });
             }
             "plot2d" | "plot3d" => {
@@ -414,6 +417,7 @@ pub fn math_inputs(doc: &Document, tables: bool) -> Vec<MathInput> {
                     plot: Some(plot_input(r)),
                     symbolic: false,
                     solve: None,
+                    choice: None,
                 });
             }
             "table" if tables => {
@@ -427,14 +431,65 @@ pub fn math_inputs(doc: &Document, tables: bool) -> Vec<MathInput> {
                         plot: None,
                         symbolic: false,
                         solve: None,
+                        choice: None,
                     });
                 }
             }
             "solve" => out.extend(solve_inputs(r)),
+            "choice" => out.push(MathInput {
+                id: r.id.clone(),
+                expr: String::new(),
+                show: false,
+                display: DisplaySpec::default(),
+                table: None,
+                plot: None,
+                symbolic: false,
+                solve: None,
+                choice: Some(choice_input(doc, r)),
+            }),
             _ => {}
         }
     }
     out
+}
+
+/// A choice region (docs/02-file-format.md §4.12): `options` written out, or the rows of the
+/// table or matrix named by `source`, shown by `column` (1-based, default 1).
+fn choice_input(doc: &Document, r: &quire_doc::Region) -> ChoiceInput {
+    let text = |key: &str| r.extra.get(key).and_then(Json::as_str).map(str::to_string);
+    let source = match r.extra.get("options").and_then(Json::as_array) {
+        Some(items) => ChoiceSource::List(
+            items
+                .iter()
+                .map(|v| match v {
+                    Json::String(s) => s.clone(),
+                    Json::Null => String::new(),
+                    other => other.to_string(),
+                })
+                .collect(),
+        ),
+        None => {
+            let name = text("source").unwrap_or_default();
+            // a table's header row titles its columns; it is not an option
+            let header = doc.flatten().iter().any(|p| {
+                p.region.kind == "table"
+                    && p.region.extra.get("name").and_then(Json::as_str).map(str::trim) == Some(name.trim())
+                    && p.region.extra.get("header").and_then(|h| h.get("row")).and_then(Json::as_bool)
+                        == Some(true)
+            });
+            let column = r.extra.get("column").and_then(Json::as_u64).unwrap_or(1).max(1) as usize;
+            ChoiceSource::Table { name, column, header }
+        }
+    };
+    ChoiceInput {
+        name: text("name").unwrap_or_default(),
+        index: text("index"),
+        source,
+        value: r.extra.get("value").map(|v| match v {
+            Json::String(s) => s.clone(),
+            other => other.to_string(),
+        }),
+    }
 }
 
 /// The lines of a solve block's list (`guesses`, `given`), as written.
@@ -455,6 +510,7 @@ fn solve_inputs(r: &quire_doc::Region) -> Vec<MathInput> {
         plot: None,
         symbolic: false,
         solve,
+        choice: None,
     };
     let block = r.id.clone();
     let mut out: Vec<MathInput> = block_lines(r, "guesses")
@@ -558,6 +614,33 @@ pub struct RegionView {
     /// formula with each variable's value put in, drawn between the formula and the result.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub substituted: Option<Expr>,
+    /// A choice region's options and the one picked (`input` then draws `name := picked`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub choice: Option<ChoiceView>,
+}
+
+/// A choice region's list, for the page's dropdown (docs/02-file-format.md §4.12).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChoiceView {
+    pub options: Vec<ChoiceOptionView>,
+    /// The option picked, an index into `options`.
+    pub selected: Option<usize>,
+    /// A table's column titles (its header row); empty without one.
+    pub header: Vec<String>,
+    /// The column the list shows (0-based), for a table.
+    pub column: usize,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChoiceOptionView {
+    /// What the file keeps (`"value"`) when this option is picked.
+    pub key: String,
+    /// The option drawn as math; `None` when it isn't valid linear syntax.
+    pub label: Option<Expr>,
+    /// A table's row, each cell in linear syntax (`52 'kg/'m`).
+    pub cells: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -1182,6 +1265,55 @@ pub fn report(doc_json: &Json) -> Result<Report> {
                 plot: Some(plot_view(p)),
                 symbolic: false,
                 substituted: None,
+                choice: None,
+            });
+            continue;
+        }
+        if let (Some(c), Some(ci)) = (&o.choice, &input.choice) {
+            if o.error.is_some() {
+                error_count += 1;
+            }
+            let picked = c.selected.and_then(|i| c.options.get(i)).and_then(|o| parse(&o.label).ok());
+            let input_expr = Expr::Define {
+                lhs: Box::new(Expr::Ident(ci.name.trim().to_string())),
+                rhs: Box::new(picked.unwrap_or(Expr::Placeholder)),
+                global: false,
+            };
+            regions.push(RegionView {
+                id: input.id.clone(),
+                input: Some(input_expr),
+                preview: None,
+                result: None,
+                result_text: None,
+                check: None,
+                error: o.error.clone(),
+                syntax_error: false,
+                units: o.units.clone(),
+                constants: o.constants.clone(),
+                shadowing: o.shadowing.clone(),
+                names_read_as_units: Vec::new(),
+                defines: o.defines.clone(),
+                redefines: o.defines.as_deref().and_then(|n| redefines(n, marked, units)),
+                cells: None,
+                unit_choices: Vec::new(),
+                fix: None,
+                plot: None,
+                symbolic: false,
+                substituted: None,
+                choice: Some(ChoiceView {
+                    options: c
+                        .options
+                        .iter()
+                        .map(|o| ChoiceOptionView {
+                            key: o.key.clone(),
+                            label: parse(&o.label).ok(),
+                            cells: o.cells.clone(),
+                        })
+                        .collect(),
+                    selected: c.selected,
+                    header: c.header.clone(),
+                    column: c.column,
+                }),
             });
             continue;
         }
@@ -1229,6 +1361,7 @@ pub fn report(doc_json: &Json) -> Result<Report> {
                 plot: None,
                 symbolic: false,
                 substituted: None,
+                choice: None,
             });
             continue;
         }
@@ -1271,6 +1404,7 @@ pub fn report(doc_json: &Json) -> Result<Report> {
             plot: None,
             symbolic: input.symbolic,
             substituted: o.substituted.clone(),
+            choice: None,
         });
     }
 

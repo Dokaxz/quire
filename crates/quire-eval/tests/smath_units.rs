@@ -319,6 +319,7 @@ fn eval(exprs: &[String]) -> Vec<quire_eval::Outcome> {
             plot: None,
             symbolic: false,
             solve: None,
+            choice: None,
         })
         .collect();
     Worksheet::new(DisplaySettings::default()).run(&regions)

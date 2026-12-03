@@ -6,13 +6,25 @@ export interface MenuItem {
   shortcut?: string;
   disabled?: boolean;
   checked?: boolean;
-  /** A colour dot before the label (section colours). */
-  swatch?: string;
+  /**
+   * A row of round colour dots in place of a label (section colours): one stop for ↑/↓,
+   * ←/→ move across the dots. `label` names the group.
+   */
+  dots?: MenuDot[];
   /** A check's verdict, drawn in the leading column as a green ✓ or a red ✗ (the checks menu). */
   status?: boolean;
   run?: () => void;
   /** Items in a menu of their own, beside this one (hover, → or Enter opens it; ← or Esc closes it). */
   submenu?: MenuItems;
+}
+
+export interface MenuDot {
+  /** Its name, for screen readers and the tooltip ("Red"). */
+  label: string;
+  /** null is the "none" dot. */
+  color: string | null;
+  checked: boolean;
+  run: () => void;
 }
 
 /** `null` items draw separators. */

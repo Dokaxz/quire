@@ -71,6 +71,17 @@ export function solveWords(id: string): string {
   return result ? `${head}. ${result}` : head;
 }
 
+/** A choice in words (Choice.tsx): "Choice sec: W310×52, 2 of 3". */
+export function choiceWords(id: string): string {
+  const r = layout().byId.get(id)?.region;
+  const v = state.views[id];
+  const c = v?.choice;
+  const head = `Choice ${String(r?.name ?? "").trim()}`;
+  if (v?.error) return `${head}. Error: ${v.error}`;
+  const picked = c && c.selected !== null ? c.options[c.selected] : undefined;
+  return picked && c ? `${head}: ${picked.key}, ${c.selected! + 1} of ${c.options.length}` : head;
+}
+
 /** The selected region, as a screen reader should hear it. */
 export function describeRegion(id: string): string {
   const p = layout().byId.get(id);
@@ -102,6 +113,8 @@ export function describeRegion(id: string): string {
       return String(r.title ?? (r.of === "checks" ? "Summary of checks" : "Contents"));
     case "solve":
       return solveWords(id);
+    case "choice":
+      return `${choiceWords(id)}. Press Enter to choose`;
     case "pagebreak":
       return "Page break";
     case "unreadable":

@@ -4,6 +4,7 @@ use std::rc::Rc;
 use quire_ast::{Expr, parse, print};
 use quire_units::{Unit, UnitRegistry};
 
+use crate::choice::{ChoiceInput, ChoiceOutcome, ChoiceSource};
 use crate::error::{EvalError, Result, bail};
 use crate::format::{DisplaySettings, DisplaySpec, WorkingUnit, format_value_in};
 use crate::interp::{Binding, Env, Func, Interp, Scope, func_key, set_element};
@@ -32,6 +33,8 @@ pub struct MathInput {
     pub symbolic: bool,
     /// A line of a solve block's constraints or its closing `find` (a guess line is plain math).
     pub solve: Option<SolvePart>,
+    /// A choice region instead of an expression (`expr` is then unused).
+    pub choice: Option<ChoiceInput>,
 }
 
 /// The part a line plays in a solve block (docs/02-file-format.md §4.10).
@@ -79,6 +82,8 @@ pub struct Outcome {
     pub substituted: Option<Expr>,
     /// The line's variables and their values, kept until the units they are shown in are known.
     captured: Vec<crate::substitute::Captured>,
+    /// A choice region's options and the one picked.
+    pub choice: Option<ChoiceOutcome>,
 }
 
 /// A one-click repair for an error.
@@ -110,6 +115,7 @@ impl Outcome {
             samples3: Vec::new(),
             substituted: None,
             captured: Vec::new(),
+            choice: None,
         }
     }
 }
@@ -274,6 +280,8 @@ pub struct Worksheet {
     globals: Rc<Env>,
     /// The region that last defined each variable, by id: the unit a substituted value is shown in.
     definers: std::collections::HashMap<String, String>,
+    /// Each named table's cells as it shows them (`6600 'mm^2`), by name: a choice from it lists them so.
+    table_cells: HashMap<String, Vec<Vec<Option<String>>>>,
 }
 
 impl Worksheet {
@@ -286,6 +294,7 @@ impl Worksheet {
             settings,
             globals: Rc::new(Env::new()),
             definers: Default::default(),
+            table_cells: Default::default(),
         }
     }
 
@@ -327,6 +336,8 @@ impl Worksheet {
                 // a constraint: its find line works it out
             } else if let Some(t) = &r.table {
                 self.step_table(r, t);
+            } else if let Some(c) = &r.choice {
+                self.step_choice(r, c);
             } else if r.plot.is_none()
                 && let Ok(e) = p
                 && !matches!(e, Expr::Define { global: true, .. })
@@ -362,6 +373,8 @@ impl Worksheet {
                 continue;
             } else if let Some(t) = &r.table {
                 self.step_table(r, t)
+            } else if let Some(c) = &r.choice {
+                self.step_choice(r, c)
             } else if let Some(pl) = &r.plot {
                 self.step_plot(r, pl)
             } else if out.get(i).is_some_and(Option::is_none) {
@@ -733,9 +746,180 @@ impl Worksheet {
         if let Some(name) = t.name.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
             out.defines = Some(name.to_string());
             self.bind(name.to_string(), Binding::Val(value.clone()));
+            let shown = cells.iter().map(|row| row.iter().map(|c| c.shown.clone()).collect()).collect();
+            self.table_cells.insert(name.to_string(), shown);
         }
         out.value = Some(value);
         out.cells = cells;
+        out
+    }
+
+    /// A choice region (`choice.rs`): the options, the one picked, and its variable defined.
+    fn step_choice(&mut self, r: &MathInput, c: &ChoiceInput) -> Outcome {
+        let name = c.name.trim();
+        let mut choice = ChoiceOutcome::default();
+        // the options, each with the row it came from (a table's), or the error that stops them
+        let listed: std::result::Result<Vec<(usize, crate::choice::ChoiceOption)>, String> = match &c.source {
+            ChoiceSource::List(items) => Ok(items
+                .iter()
+                .filter(|s| !s.trim().is_empty())
+                .enumerate()
+                .map(|(i, s)| {
+                    let label = s.trim().to_string();
+                    (
+                        i,
+                        crate::choice::ChoiceOption {
+                            key: crate::choice::plain(&label),
+                            label,
+                            cells: Vec::new(),
+                        },
+                    )
+                })
+                .collect()),
+            ChoiceSource::Table { name: source, column, header } => {
+                let source = source.trim();
+                match self.globals.get(source) {
+                    _ if source.is_empty() => Err("choose the table its options come from".to_string()),
+                    Some(Binding::Val(Value::Matrix(m))) => {
+                        let col = column.saturating_sub(1);
+                        if col >= m.cols {
+                            Err(format!(
+                                "{source} has {} {}, not {column}",
+                                m.cols,
+                                if m.cols == 1 { "column" } else { "columns" }
+                            ))
+                        } else {
+                            let (mut options, titles) =
+                                crate::choice::table_options(m, col, *header, &self.settings, &self.units);
+                            // a named table's cells as it shows them, in the units it is written in
+                            if let Some(shown) = self.table_cells.get(source) {
+                                for (r, o) in &mut options {
+                                    let Some(row) = shown.get(*r) else { continue };
+                                    for (c, cell) in o.cells.iter_mut().enumerate() {
+                                        if let Some(Some(text)) = row.get(c) {
+                                            cell.clone_from(text);
+                                        }
+                                    }
+                                    if let Some(Some(text)) = row.get(col) {
+                                        o.label.clone_from(text);
+                                    }
+                                }
+                            }
+                            choice.header = titles;
+                            choice.column = col;
+                            Ok(options)
+                        }
+                    }
+                    Some(Binding::Val(v)) => Err(format!("{source} is {}, not a table", v.kind())),
+                    Some(Binding::Failed(_)) => Err(format!("{source} has an error")),
+                    Some(Binding::Func(_)) | None => Err(format!("{source} is not defined above")),
+                }
+            }
+        };
+        let mut out = Outcome::new(&r.id);
+        let options = match listed {
+            Ok(o) => o,
+            Err(e) => {
+                out.error = Some(e);
+                Vec::new()
+            }
+        };
+        choice.options = options.iter().map(|(_, o)| o.clone()).collect();
+        choice.selected = match c.value.as_deref().map(str::trim) {
+            None | Some("") => (!options.is_empty()).then_some(0),
+            Some(v) => options.iter().position(|(_, o)| o.key == v).or_else(|| {
+                // a number kept as text matches the same quantity shown another way
+                let want = self.eval(&parse(v).ok()?).ok()?;
+                options.iter().position(|(_, o)| {
+                    parse(&o.label).ok().and_then(|e| self.eval(&e).ok()).is_some_and(|got| {
+                        match (&got, &want) {
+                            (Value::Num(a), Value::Num(b)) => {
+                                a.dim == b.dim && (a.v - b.v).abs() <= 1e-9 * a.v.abs().max(b.v.abs())
+                            }
+                            _ => got == want,
+                        }
+                    })
+                })
+            }),
+        };
+        let picked = choice.selected.and_then(|i| options.get(i));
+        if out.error.is_none() {
+            out.error = match (picked, c.value.as_deref().map(str::trim)) {
+                _ if name.is_empty() => Some("name the variable this choice defines".to_string()),
+                _ if !matches!(parse(name), Ok(Expr::Ident(_))) => Some(format!("{name} is not a name")),
+                (None, _) if options.is_empty() => Some("the list has no options".to_string()),
+                (None, Some(v)) => Some(format!("{v} is no longer in the list; choose again")),
+                _ => None,
+            };
+        }
+        if let Some(e) = &out.error {
+            if !name.is_empty() && matches!(parse(name), Ok(Expr::Ident(_))) {
+                out.defines = Some(name.to_string());
+                self.bind(name.to_string(), Binding::Failed(e.clone()));
+            }
+            out.choice = Some(choice);
+            return out;
+        }
+        let Some(&(row, ref option)) = picked else { return out };
+        match &c.source {
+            ChoiceSource::List(_) => {
+                let define = match parse(&option.label) {
+                    Ok(rhs) => Expr::Define {
+                        lhs: Box::new(Expr::Ident(name.to_string())),
+                        rhs: Box::new(rhs),
+                        global: false,
+                    },
+                    Err(e) => {
+                        out.defines = Some(name.to_string());
+                        out.error = Some(EvalError::from(e).message);
+                        self.bind(name.to_string(), Binding::Failed(out.error.clone().unwrap_or_default()));
+                        out.choice = Some(choice);
+                        return out;
+                    }
+                };
+                out = self.step(r, &define);
+                // the names that are units in every option, so the list draws them as units too
+                let mut interp = Interp::new(&self.units).with_marked_units(self.settings.marked_units);
+                for (_, o) in &options {
+                    if let Ok(e) = parse(&o.label) {
+                        let _ = interp.eval(&mut Scope::new(&self.globals), &e);
+                    }
+                }
+                let mut units = std::mem::take(&mut out.units);
+                units.extend(std::mem::take(&mut interp.unit_idents));
+                units.sort();
+                units.dedup();
+                out.units = units;
+            }
+            ChoiceSource::Table { name: source, .. } => {
+                if let Some(Binding::Val(Value::Matrix(m))) = self.globals.get(source.trim()) {
+                    let v = crate::choice::row_value(m, row);
+                    // the row's units are this definition's: `A := sec[3]` shows in mm², as the table
+                    let mut units = Vec::new();
+                    for cell in &option.cells {
+                        if let Ok(e) = parse(cell) {
+                            explicit_units(&e, &mut units);
+                        }
+                    }
+                    units.dedup();
+                    out.units = units;
+                    self.bind(name.to_string(), Binding::Val(v.clone()));
+                    out.value = Some(v);
+                    out.defines = Some(name.to_string());
+                    self.definers.insert(name.to_string(), r.id.clone());
+                }
+            }
+        }
+        if out.error.is_none()
+            && let Some(index) = c.index.as_deref().map(str::trim).filter(|n| !n.is_empty())
+        {
+            if matches!(parse(index), Ok(Expr::Ident(_))) {
+                self.bind(index.to_string(), Binding::Val(Value::num(row as f64 + 1.0)));
+            } else {
+                out.error = Some(format!("{index} is not a name"));
+            }
+        }
+        out.choice = Some(choice);
         out
     }
 
@@ -1383,6 +1567,7 @@ mod tests {
                 plot: None,
                 symbolic: l.ends_with(" →"),
                 solve: None,
+                choice: None,
             })
             .collect();
         Worksheet::new(settings).run(&regions)
@@ -1412,6 +1597,7 @@ mod tests {
                 plot: None,
                 symbolic: false,
                 solve: None,
+                choice: None,
             })
             .collect();
         Worksheet::new(settings).run(&regions)
@@ -1459,6 +1645,7 @@ mod tests {
                 plot: None,
                 symbolic: i == 5,
                 solve: None,
+                choice: None,
             })
             .collect();
         let out = ws.run(&inputs);
@@ -1633,6 +1820,7 @@ mod tests {
                 plot: None,
                 symbolic: i == 1,
                 solve: None,
+                choice: None,
             })
             .collect();
         let outs = Worksheet::new(DisplaySettings { marked_units: true, ..Default::default() }).run(&regions);
@@ -1736,6 +1924,7 @@ mod tests {
             plot: None,
             symbolic: false,
             solve: None,
+            choice: None,
         };
         let table = |id: &str, name: &str, rows: &[&[&str]]| MathInput {
             id: id.into(),
@@ -1750,6 +1939,7 @@ mod tests {
             plot: None,
             symbolic: false,
             solve: None,
+            choice: None,
         };
         let regions = [
             math("a", "γ := 1.4"),
@@ -1808,6 +1998,7 @@ mod tests {
             plot: None,
             symbolic: false,
             solve: None,
+            choice: None,
         };
         let plot = |id: &str, series: Vec<SeriesInput>, y_unit: Option<&str>| MathInput {
             id: id.into(),
@@ -1818,6 +2009,7 @@ mod tests {
             plot: Some(PlotInput { series, y_unit: y_unit.map(Into::into), ..Default::default() }),
             symbolic: false,
             solve: None,
+            choice: None,
         };
         let over = |y: &str, range: &str| SeriesInput { y: y.into(), x: None, range: Some(range.into()) };
         let regions = [
@@ -1860,6 +2052,7 @@ mod tests {
             plot: None,
             symbolic,
             solve: None,
+            choice: None,
         };
         let out = Worksheet::new(DisplaySettings::default()).run(&[
             line("q", "q := 10 'kN/'m", false),
@@ -1967,6 +2160,7 @@ mod tests {
                 plot: None,
                 symbolic: false,
                 solve: None,
+                choice: None,
             })
             .collect();
         let settings = DisplaySettings { working_units: true, ..Default::default() };
@@ -2115,6 +2309,7 @@ mod tests {
                 plot: None,
                 symbolic: false,
                 solve: None,
+                choice: None,
             },
             MathInput {
                 id: "b".into(),
@@ -2125,6 +2320,7 @@ mod tests {
                 plot: None,
                 symbolic: false,
                 solve: None,
+                choice: None,
             },
         ];
         let out = ws.run(&regions);
@@ -2147,6 +2343,7 @@ mod tests {
                 plot: None,
                 symbolic: false,
                 solve: None,
+                choice: None,
             })
             .collect();
         let out = Worksheet::new(DisplaySettings::default()).run(&regions);
@@ -2281,6 +2478,7 @@ mod tests {
             plot: None,
             symbolic: false,
             solve: None,
+            choice: None,
         };
         let cells = |settings: DisplaySettings| -> Vec<Vec<String>> {
             Worksheet::new(settings).run(std::slice::from_ref(&table))[0]
@@ -2424,6 +2622,7 @@ mod tests {
                     plot: None,
                     symbolic: false,
                     solve: None,
+                    choice: None,
                 }
             })
             .collect();
@@ -2460,6 +2659,7 @@ mod tests {
                 plot: None,
                 symbolic: false,
                 solve: None,
+                choice: None,
             },
             MathInput {
                 id: "m".into(),
@@ -2470,6 +2670,7 @@ mod tests {
                 plot: None,
                 symbolic: false,
                 solve: None,
+                choice: None,
             },
         ];
         let out = Worksheet::new(DisplaySettings { working_units: true, ..Default::default() }).run(&regions);

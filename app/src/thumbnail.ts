@@ -164,6 +164,13 @@ function drawRegion(content: Shape[], r: Region, contentW: number, end: number) 
     case "table":
       table(content, r);
       break;
+    case "choice": {
+      // `sec ≔` and its field
+      const name = String(r.name ?? "");
+      content.push({ kind: "math", x, y: y + 5, w: name.length * 8.5 + 16, h: 11 });
+      content.push({ kind: "box", x: x + name.length * 8.5 + 22, y: y + 3, w: 70, h: 14 });
+      break;
+    }
     case "toc": {
       content.push({ kind: "heading", x, y: y + 4, w: text(r.title).length * 8.5, h: 12 });
       for (let i = 0; i < 6; i++)

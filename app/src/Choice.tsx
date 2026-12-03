@@ -1,0 +1,382 @@
+// Choice regions (#166, docs/02-file-format.md §4.12): a variable the reader picks from a list,
+// drawn `sec ≔ [W310×52 ▾]`. The engine lists the options and defines the variable
+// (quire-eval `choice.rs`); this file draws the choice on the page, opens its list (type to
+// filter, ↑↓ and Enter to pick, Esc to close) and keeps the pick in the file as `value`.
+import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { Portal } from "solid-js/web";
+import { announce } from "./a11y";
+import { choiceWords } from "./describe";
+import { focusCanvas } from "./Canvas";
+import { esc, nameHtml, prettyValue, valueHtml } from "./math";
+import { contentBottom, layout, LINE, snap, state, setState, updateRegion, insertRegion, commitEditing } from "./store";
+import type { ChoiceOptionView, Expr, Region } from "./types";
+
+/** The choice whose list is open, by region id. */
+const [openId, setOpenId] = createSignal<string | null>(null);
+export const choiceOpen = openId;
+
+/** The most columns of a table the list shows beside each option. */
+const MAX_COLUMNS = 6;
+
+const nameOf = (r: Region) => String(r.name ?? "").trim();
+
+/** Open the list of choice `id` (click, Enter, Space or ⌥↓ on it). */
+export function openChoice(id: string) {
+  const r = layout().byId.get(id)?.region;
+  if (r?.kind !== "choice" || state.printing) return;
+  commitEditing();
+  setState({ selection: [id], caret: null });
+  setOpenId(id);
+}
+
+export function closeChoice(refocus = true) {
+  if (!openId()) return;
+  setOpenId(null);
+  if (refocus) focusCanvas();
+}
+
+/** Pick option `key` for choice `id`: one undo step; everything below works itself out again. */
+export function pickChoice(id: string, key: string) {
+  const r = layout().byId.get(id)?.region;
+  if (!r) return;
+  if (r.value !== key) updateRegion(id, { value: key });
+  announce(`${nameOf(r)} is ${key}`);
+}
+
+/** A table's cell as the list shows it: `52 'kg/'m` → `52 kg/m`, a string without its quotes. */
+function cellText(linear: string): string {
+  const s = /^"((?:[^"\\]|\\.)*)"$/.exec(linear.trim());
+  return s ? s[1].replace(/\\(.)/g, "$1") : prettyValue(linear);
+}
+
+/** For type-ahead: no case, accents or spaces, and `×` typed as `x`. */
+const fold = (s: string) =>
+  s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/×/g, "x").replace(/\s+/g, "");
+
+/** The options that match what is typed, best first: those that start with it, then those that contain it, then rows with a cell that does. */
+export function filterOptions(options: ChoiceOptionView[], query: string): number[] {
+  const q = fold(query);
+  if (!q) return options.map((_, i) => i);
+  const ranked: [number, number][] = [];
+  options.forEach((o, i) => {
+    const key = fold(o.key);
+    const rank = key.startsWith(q)
+      ? 0
+      : key.includes(q)
+        ? 1
+        : o.cells.some((c) => fold(cellText(c)).includes(q))
+          ? 2
+          : -1;
+    if (rank >= 0) ranked.push([rank, i]);
+  });
+  return ranked.sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(([, i]) => i);
+}
+
+/** An option drawn: math, or a string as text. */
+const optionHtml = (o: ChoiceOptionView | undefined, units: readonly string[]) =>
+  o?.label ? valueHtml(o.label, units) : esc(o?.key ?? "");
+
+/** The choice on the page: `name ≔` and the option picked in a field with a ▾. Printed, the field is plain text. */
+export function ChoiceBody(props: { r: Region }) {
+  const view = () => state.views[props.r.id];
+  const choice = () => view()?.choice;
+  const picked = () => {
+    const c = choice();
+    return c?.selected != null ? c.options[c.selected] : undefined;
+  };
+  const head = () => {
+    const name = nameOf(props.r);
+    return name ? nameHtml(name, "variable").replace(/<\/math>$/, "<mo>≔</mo></math>") : "";
+  };
+  const open = () => openId() === props.r.id;
+  return (
+    <>
+      <div class="choice-line">
+        <span class="sr-only">{choiceWords(props.r.id)}</span>
+        <Show
+          when={head()}
+          fallback={
+            <span class="choice-unnamed" aria-hidden="true">
+              ?
+            </span>
+          }
+        >
+          <span class="m" innerHTML={head()} aria-hidden="true" />
+        </Show>
+        <button
+          type="button"
+          class="choice-field"
+          classList={{ open: open(), empty: !picked() }}
+          role="combobox"
+          tabIndex={-1}
+          aria-haspopup="listbox"
+          aria-expanded={open()}
+          aria-controls={open() ? `choice-list-${props.r.id}` : undefined}
+          aria-label={`${nameOf(props.r) || "Choice"}: ${picked()?.key ?? "nothing chosen"}`}
+          title="Choose"
+          onPointerDown={(e) => {
+            if (e.button !== 0 || e.shiftKey) return;
+            // the field is a control, not a handle: it opens the list instead of moving the region
+            e.stopPropagation();
+            e.preventDefault();
+            if (open()) closeChoice();
+            else openChoice(props.r.id);
+          }}
+        >
+          <span class="choice-value" innerHTML={picked() ? optionHtml(picked(), view()?.units ?? []) : "—"} />
+          <svg class="choice-caret" viewBox="0 0 10 6" aria-hidden="true">
+            <path d="M1 1l4 4 4-4" />
+          </svg>
+        </button>
+        <Show when={props.r.note}>
+          <span class="note" innerHTML={state.report?.html[`${props.r.id}:note`] ?? ""} />
+        </Show>
+      </div>
+      <Show when={view()?.error}>
+        <div class="err">
+          <span class="err-text">{view()!.error}</span>
+        </div>
+      </Show>
+    </>
+  );
+}
+
+/** The open list, over the page under its field (mounted once, in App.tsx). */
+export function ChoiceList() {
+  return (
+    <Show when={openId()} keyed>
+      {(id) => <ListPanel id={id} />}
+    </Show>
+  );
+}
+
+function ListPanel(props: { id: string }) {
+  let panel!: HTMLDivElement;
+  let input!: HTMLInputElement;
+  let list!: HTMLDivElement;
+  const region = () => layout().byId.get(props.id)?.region;
+  const view = () => state.views[props.id];
+  const options = () => view()?.choice?.options ?? [];
+  const header = () => view()?.choice?.header ?? [];
+  const keyCol = () => view()?.choice?.column ?? 0;
+  const [query, setQuery] = createSignal("");
+  const shown = createMemo(() => filterOptions(options(), query()));
+  const start = () => Math.max(0, shown().indexOf(view()?.choice?.selected ?? 0));
+  const [active, setActive] = createSignal(start());
+  // the table's columns beside the option: the key column first, then the others in order
+  const columns = createMemo(() => {
+    const n = Math.max(header().length, ...options().map((o) => o.cells.length), 0);
+    const rest = [...Array(n).keys()].filter((c) => c !== keyCol());
+    return n > 1 ? rest.slice(0, MAX_COLUMNS - 1) : [];
+  });
+  // one width for the option column, so the table's columns line up under their titles
+  const keyWidth = () => {
+    const longest = Math.max(4, header()[keyCol()]?.length ?? 0, ...options().map((o) => o.key.length));
+    return `${Math.min(220, Math.round(longest * 8 + 14))}px`;
+  };
+  // an option in words: its key, then each column shown with its title ("W310×52, A 6600 mm²")
+  const spoken = (o: ChoiceOptionView) =>
+    [o.key, ...columns().map((c) => `${header()[c] ?? ""} ${cellText(o.cells[c] ?? "")}`.trim())].join(", ");
+  const optionId = (i: number) => `choice-${props.id}-opt-${i}`;
+  const close = () => closeChoice();
+  const pick = (i: number | undefined) => {
+    const o = i === undefined ? undefined : options()[i];
+    if (o) pickChoice(props.id, o.key);
+    close();
+  };
+
+  // place it under the field, or above it when there's no room below; keep it in the window
+  const place = () => {
+    const field = document.querySelector<HTMLElement>(`[data-region="${props.id}"] .choice-field`);
+    if (!field || !panel) return;
+    const f = field.getBoundingClientRect();
+    const p = panel.getBoundingClientRect();
+    const below = window.innerHeight - f.bottom - 12;
+    const top = below >= Math.min(p.height, 220) || f.top < below ? f.bottom + 4 : f.top - p.height - 4;
+    panel.style.left = `${Math.max(8, Math.min(f.left - 4, window.innerWidth - p.width - 8))}px`;
+    panel.style.top = `${Math.max(8, top)}px`;
+    panel.style.minWidth = `${Math.max(180, f.width + 8)}px`;
+  };
+
+  createEffect(() => {
+    void shown();
+    setActive((a) => Math.min(a, Math.max(0, shown().length - 1)));
+    queueMicrotask(place);
+  });
+  createEffect(() => {
+    const el = list?.querySelector<HTMLElement>(`#${CSS.escape(optionId(shown()[active()] ?? -1))}`);
+    el?.scrollIntoView({ block: "nearest" });
+  });
+  // the region went away (undo, delete) or the page is printed: nothing to choose from
+  createEffect(() => {
+    if (!region() || state.printing) closeChoice(false);
+  });
+
+  const onKey = (e: KeyboardEvent) => {
+    const n = shown().length;
+    const move = (to: number) => {
+      e.preventDefault();
+      if (n) setActive(Math.max(0, Math.min(n - 1, to)));
+    };
+    switch (e.key) {
+      case "ArrowDown":
+        if (e.altKey) return move(active());
+        return move(active() + 1);
+      case "ArrowUp":
+        // ⌥↑ picks the option and closes, as a select does
+        if (e.altKey) {
+          e.preventDefault();
+          return pick(shown()[active()]);
+        }
+        return move(active() - 1);
+      case "PageDown":
+        return move(active() + 8);
+      case "PageUp":
+        return move(active() - 8);
+      case "Home":
+        if (query()) return;
+        return move(0);
+      case "End":
+        if (query()) return;
+        return move(n - 1);
+      case "Enter":
+        e.preventDefault();
+        return pick(shown()[active()]);
+      case "Escape":
+        e.preventDefault();
+        e.stopPropagation();
+        return close();
+      case "Tab":
+        e.preventDefault();
+        return close();
+    }
+  };
+  const onDown = (e: PointerEvent) => {
+    if (panel.contains(e.target as Node)) return;
+    // a click on its own field closes it there (ChoiceBody)
+    if ((e.target as Element).closest?.(`[data-region="${props.id}"] .choice-field`)) return;
+    closeChoice(false);
+  };
+  onMount(() => {
+    place();
+    input.focus({ preventScroll: true });
+    window.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("resize", place);
+  });
+  onCleanup(() => {
+    window.removeEventListener("pointerdown", onDown, true);
+    window.removeEventListener("resize", place);
+  });
+
+  const name = () => (region() ? nameOf(region()!) : "");
+  const units = () => view()?.units ?? [];
+  const cellHtml = (o: ChoiceOptionView, c: number) => esc(cellText(o.cells[c] ?? ""));
+  const keyHtml = (o: ChoiceOptionView) => {
+    // a string's match is marked; math is drawn as it is
+    const label: Expr | null = o.label;
+    if (label && label.t !== "Str") return optionHtml(o, units());
+    const text = o.key;
+    const q = query().replace(/\s+/g, "").toLowerCase().replace(/×/g, "x");
+    const at = q ? text.toLowerCase().replace(/×/g, "x").indexOf(q) : -1;
+    if (at < 0) return esc(text);
+    const end = at + q.length;
+    return `${esc(text.slice(0, at))}<mark>${esc(text.slice(at, end))}</mark>${esc(text.slice(end))}`;
+  };
+
+  return (
+    <Portal>
+      <div
+        ref={panel}
+        class="choice-list"
+        style={{ "--choice-key": keyWidth() }}
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        <div class="choice-search">
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <circle cx="7" cy="7" r="4.5" />
+            <path d="M10.5 10.5L14 14" />
+          </svg>
+          <input
+            ref={input}
+            role="combobox"
+            aria-label={`Choose ${name()}`}
+            aria-expanded="true"
+            aria-autocomplete="list"
+            aria-controls={`choice-list-${props.id}`}
+            aria-activedescendant={shown().length ? optionId(shown()[active()]) : undefined}
+            placeholder={options().length > 8 ? `Type to filter ${options().length} options` : "Type to filter"}
+            spellcheck={false}
+            autocomplete="off"
+            value={query()}
+            onInput={(e) => {
+              setQuery(e.currentTarget.value);
+              setActive(0);
+            }}
+            onKeyDown={onKey}
+          />
+        </div>
+        <Show when={columns().length && header().length}>
+          <div class="choice-row choice-head" aria-hidden="true">
+            <span class="choice-check" />
+            <span class="choice-key">{header()[keyCol()] ?? ""}</span>
+            <For each={columns()}>{(c) => <span class="choice-cell">{header()[c] ?? ""}</span>}</For>
+          </div>
+        </Show>
+        <div ref={list} class="choice-options" id={`choice-list-${props.id}`} role="listbox" aria-label={name()}>
+          <For
+            each={shown()}
+            fallback={<div class="choice-none">{options().length ? "No option matches" : "No options"}</div>}
+          >
+            {(i, k) => {
+              const o = () => options()[i];
+              const selected = () => view()?.choice?.selected === i;
+              return (
+                <div
+                  id={optionId(i)}
+                  class="choice-row choice-option"
+                  classList={{ on: active() === k(), picked: selected() }}
+                  role="option"
+                  aria-selected={selected()}
+                  aria-label={spoken(o())}
+                  onPointerMove={() => setActive(k())}
+                  onClick={() => pick(i)}
+                >
+                  <span class="choice-check" aria-hidden="true">
+                    {selected() ? "✓" : ""}
+                  </span>
+                  <span class="choice-key" innerHTML={keyHtml(o())} />
+                  <For each={columns()}>{(c) => <span class="choice-cell" innerHTML={cellHtml(o(), c)} />}</For>
+                </div>
+              );
+            }}
+          </For>
+        </div>
+      </div>
+    </Portal>
+  );
+}
+
+/**
+ * Insert ▸ Choice: from the nearest named table above the insertion point (else any), or a short
+ * written list to edit in the Inspector.
+ */
+export function insertChoice() {
+  commitEditing();
+  const at: [number, number] = state.caret ?? [36, snap(contentBottom() + LINE)];
+  const tables = layout()
+    .list.filter((p) => p.region.kind === "table" && Array.isArray(p.region.rows) && String(p.region.name ?? "").trim())
+    .map((p) => ({ name: String(p.region.name).trim(), y: p.y }));
+  const above = tables.filter((t) => t.y < at[1]);
+  const table = above[above.length - 1] ?? tables[0];
+  const id = insertRegion(
+    table
+      ? { kind: "choice", at, name: "sel", source: table.name }
+      : { kind: "choice", at, name: "d", options: ["10 mm", "12 mm", "16 mm", "20 mm"] },
+  );
+  announce(
+    table
+      ? `Choice inserted, its options from ${table.name}. Set its name and source in the Inspector`
+      : "Choice inserted. Set its name and options in the Inspector",
+  );
+  return id;
+}
