@@ -1134,6 +1134,8 @@ export function RegionBox(props: RegionProps) {
       return remeasureCuts() || changed;
     });
   onMount(() => {
+    // measured inside the observer's callback, before the frame is painted, so what a growing
+    // region pushes down moves in the same frame (deferring it showed a frame of overlap)
     const ro = new ResizeObserver(() => {
       measure();
     });
@@ -1196,6 +1198,12 @@ export function RegionBox(props: RegionProps) {
         "font-size": r().kind === "math" ? pt(r().style?.size, mathSize(state.doc)) : undefined,
         "clip-path": clip(),
         ...printedHeight(),
+      }}
+      onPointerOver={(e) => {
+        // a result's unit can be clicked: say so (the unit is MathML, so the tooltip is set when pointed at)
+        const u = (e.target as Element).closest?.(".res .u");
+        if (u && !editing() && state.views[r().id]?.unitChoices?.length)
+          u.setAttribute("title", "Click to show in another unit");
       }}
       onPointerDown={(e) => {
         // inside the region being edited, clicks belong to the editor, not the canvas
