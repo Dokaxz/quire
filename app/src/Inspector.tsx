@@ -115,6 +115,140 @@ export function Select<T extends string>(props: { value: T; options: [T, string]
   );
 }
 
+/** The named tables of the document, for a choice's source. */
+const namedTables = () =>
+  layout()
+    .list.filter((p) => isSheet(p.region) && String(p.region.name ?? "").trim())
+    .map((p) => String(p.region.name).trim());
+
+/**
+ * A choice (Choice.tsx): its variable, where its options come from (a table, or a list written
+ * here, one per line) and, if wanted, a second variable for the number of the option picked.
+ */
+function ChoiceFields(props: { r: Region }) {
+  const id = () => props.r.id;
+  const fromList = () => Array.isArray(props.r.options);
+  const view = () => state.views[id()]?.choice;
+  const tables = () => {
+    const names = namedTables();
+    const source = String(props.r.source ?? "").trim();
+    return source && !names.includes(source) ? [...names, source] : names;
+  };
+  const columns = (): [string, string][] => {
+    const v = view();
+    const n = Math.max(v?.header.length ?? 0, ...(v?.options.map((o) => o.cells.length) ?? []), 1);
+    return [...Array(n).keys()].map((c) => [
+      String(c + 1),
+      v?.header[c] ? `${c + 1} · ${v.header[c]}` : `Column ${c + 1}`,
+    ]);
+  };
+  const setSource = (kind: "table" | "list") =>
+    updateRegion(id(), (d) => {
+      if (kind === "list") {
+        const keys = view()?.options.map((o) => (o.label?.t === "Str" ? JSON.stringify(o.key) : o.key)) ?? [];
+        d.options = keys.length ? keys : ["1", "2", "3"];
+        delete d.source;
+        delete d.column;
+      } else {
+        delete d.options;
+        const first = namedTables()[0];
+        if (first) d.source = first;
+        else delete d.source;
+      }
+      delete d.value;
+    });
+  return (
+    <>
+      <Field label="Name">
+        <Text value={props.r.name as string | undefined} mono onCommit={(v) => updateRegion(id(), { name: v })} />
+      </Field>
+      <Field label="Options from">
+        <Select<"table" | "list">
+          value={fromList() ? "list" : "table"}
+          options={[
+            ["table", "A table"],
+            ["list", "A list written here"],
+          ]}
+          onChange={setSource}
+        />
+      </Field>
+      <Show
+        when={fromList()}
+        fallback={
+          <>
+            <div class="insp-row">
+              <Field label="Table">
+                <Select<string>
+                  value={String(props.r.source ?? "")}
+                  options={[
+                    ["", tables().length ? "Choose…" : "No named tables"],
+                    ...tables().map((t): [string, string] => [t, t]),
+                  ]}
+                  onChange={(t) => updateRegion(id(), { source: t || undefined, value: undefined })}
+                />
+              </Field>
+              <Field label="Shows column">
+                <Select<string>
+                  value={String(props.r.column ?? 1)}
+                  options={columns()}
+                  onChange={(c) => updateRegion(id(), { column: c === "1" ? undefined : Number(c), value: undefined })}
+                />
+              </Field>
+            </div>
+            <div class="insp-hint choice-hint">
+              {`${String(props.r.name ?? "") || "The variable"} holds the row picked: [1] is its first column, [2] the next. Name a table in its Inspector to list it here.`}
+            </div>
+          </>
+        }
+      >
+        <Field label="Options">
+          <textarea
+            class="insp-input mono choice-options-field"
+            rows={Math.min(8, Math.max(3, (props.r.options as string[]).length + 1))}
+            spellcheck={false}
+            value={(props.r.options as string[]).join("\n")}
+            onFocus={() => commitEditing()}
+            onKeyDown={(e) => e.stopPropagation()}
+            onChange={(e) => {
+              const lines = e.currentTarget.value
+                .split("\n")
+                .map((l) => l.trim())
+                .filter(Boolean);
+              updateRegion(id(), (d) => {
+                d.options = lines;
+              });
+            }}
+          />
+        </Field>
+        <div class="insp-hint choice-hint">
+          One per line, with units if they have them (12 mm). Words in quotes: "S355".
+        </div>
+      </Show>
+      <Field label="Number of the option as">
+        <Text
+          value={props.r.index as string | undefined}
+          mono
+          placeholder="none"
+          onCommit={(v) => updateRegion(id(), { index: v || undefined })}
+        />
+      </Field>
+      <div class="insp-hint choice-hint">
+        {fromList()
+          ? "Its place in the list, from 1."
+          : "Its row in the table, header included, so table[i, 3] reads that row."}
+      </div>
+      <Field label="Note">
+        <Text value={props.r.note} name="note" onCommit={(v) => updateRegion(id(), { note: v || undefined })} />
+      </Field>
+      <Check
+        checked={!!props.r.disabled}
+        label="Exclude from calculation"
+        onChange={(on) => updateRegion(id(), { disabled: on || undefined })}
+      />
+    </>
+  );
+}
+
 /** The selected column of a table being edited (or the first one). */
 function ColumnFields(props: { r: Region }) {
   const c = () => (state.editing === props.r.id ? activeCell().c : 0);
@@ -291,6 +425,7 @@ function RegionTab() {
                 area: "Area",
                 toc: "Contents",
                 solve: "Solve Block",
+                choice: "Choice",
                 pagebreak: "Page Break",
                 plot2d: "Plot",
                 plot3d: "3D Plot",
@@ -336,6 +471,9 @@ function RegionTab() {
                   label="Exclude from calculation"
                   onChange={(on) => updateRegion(r().id, { disabled: on || undefined })}
                 />
+              </Match>
+              <Match when={r().kind === "choice"}>
+                <ChoiceFields r={r()} />
               </Match>
               <Match when={r().kind === "solve"}>
                 <Check

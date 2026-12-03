@@ -44,6 +44,7 @@ test.describe("canvas menu", () => {
       "Plot",
       "3D Plot",
       "Solve Block",
+      "Choice",
       "Area",
       "Page Break",
       "Table of Contents",

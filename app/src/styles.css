@@ -4634,6 +4634,264 @@ a.xref-missing {
   font-weight: 600;
 }
 
+/* choices (Choice.tsx): `name ≔` and the option picked in a field that opens a list. The field
+   is on the page, which stays paper-white in either theme; the list is chrome, and follows it.
+   Printed (and in the PDF) the field is plain text: `sec ≔ W310×52` */
+.choice-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.choice-unnamed {
+  color: var(--error);
+  font: 1.2em var(--math-font);
+}
+
+.choice-field {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding: 1px 7px 2px 8px;
+  border: 1px solid #c8cdd6;
+  border-radius: 6px;
+  background: linear-gradient(#ffffff, #f5f6f8);
+  box-shadow: 0 1px 1.5px rgba(16, 24, 40, 0.07);
+  color: var(--ink);
+  font: inherit;
+  line-height: inherit;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.choice-field:hover {
+  border-color: #98a3b5;
+}
+
+.choice-field.open,
+.region.selected .choice-field {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.choice-field.empty .choice-value {
+  color: #6b7280;
+}
+
+.choice-text {
+  font: 1.2em var(--math-font);
+}
+
+.choice-caret {
+  align-self: center;
+  width: 0.62em;
+  height: 0.4em;
+  fill: none;
+  stroke: #6b7280;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 140ms ease;
+}
+
+.choice-field.open .choice-caret {
+  transform: rotate(180deg);
+}
+
+.choice-line .note {
+  margin-left: 8px;
+}
+
+.app.printing .choice-field {
+  padding-left: 0;
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+}
+
+.app.printing .choice-caret {
+  display: none;
+}
+
+@media print {
+  .choice-field {
+    padding-left: 0 !important;
+    border-color: transparent !important;
+    background: none !important;
+    box-shadow: none !important;
+  }
+
+  .choice-caret,
+  .choice-list {
+    display: none !important;
+  }
+}
+
+/* the list: a search field, the table's column titles, and one row per option */
+.choice-list {
+  position: fixed;
+  z-index: 130;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  overflow: hidden;
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-menu);
+  background: var(--chrome);
+  box-shadow: var(--shadow-menu);
+  color: var(--chrome-ink);
+  font:
+    12.5px -apple-system,
+    system-ui,
+    sans-serif;
+  animation: pop-in 110ms ease-out;
+}
+
+.choice-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--chrome-border);
+}
+
+.choice-search svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.choice-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--chrome-ink);
+  font: inherit;
+  font-size: 13px;
+}
+
+.choice-search input::placeholder {
+  color: var(--muted);
+}
+
+.choice-options {
+  max-height: 300px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 4px;
+  overscroll-behavior: contain;
+}
+
+.choice-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 4px 10px 4px 6px;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+
+.choice-head {
+  margin: 0 4px;
+  padding-top: 6px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--chrome-border);
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.choice-option {
+  cursor: default;
+}
+
+.choice-check {
+  flex: none;
+  width: 12px;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.choice-key {
+  flex: none;
+  width: var(--choice-key, 110px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+
+.choice-key math {
+  font-size: 1.1em;
+}
+
+.choice-cell {
+  flex: none;
+  width: 88px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.choice-head .choice-cell {
+  color: inherit;
+}
+
+.choice-list .u {
+  color: var(--unit-chrome);
+}
+
+.choice-key mark {
+  border-radius: 2px;
+  background: rgba(250, 204, 21, 0.38);
+  color: inherit;
+}
+
+.choice-option.on {
+  background: var(--accent);
+  color: #fff;
+}
+
+.choice-option.on .choice-cell,
+.choice-option.on .choice-check,
+.choice-option.on .u {
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.choice-option.on mark {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.choice-none {
+  padding: 10px 12px;
+  color: var(--muted);
+}
+
+.choice-hint {
+  margin: -3px 0 10px;
+}
+
+.choice-options-field {
+  height: auto;
+  resize: vertical;
+  min-height: 60px;
+  font: 12px var(--mono);
+  line-height: 1.5;
+}
+
 /* solve blocks (SolveBlock.tsx): guess values, a "Given" header, the constraints and the find
    line in one frame, as in Mathcad. On the page, which stays paper-white in either theme */
 .solve-block {
@@ -6157,4 +6415,55 @@ body.resizing-sidebar {
 .app.printing .redef,
 .app.printing .asunit {
   background-image: none !important;
+}
+
+/* The page view is wider than the window: a thin overlay scrollbar, shown on hover and while panning */
+.hscroll {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 14px;
+  z-index: 30;
+  pointer-events: none;
+}
+
+.hscroll-thumb {
+  position: absolute;
+  bottom: 3px;
+  height: 7px;
+  border-radius: 4px;
+  /* the paper is white in both themes, the surround is light or dark: a grey with a pale ring shows on all */
+  background: rgba(82, 88, 99, 0.8);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6);
+  opacity: 0;
+  pointer-events: auto;
+  cursor: default;
+  transition:
+    opacity 200ms ease,
+    height 120ms ease;
+}
+
+.viewport:hover .hscroll-thumb,
+.hscroll.active .hscroll-thumb,
+.hscroll-thumb:active {
+  opacity: 1;
+}
+
+.hscroll-thumb:hover,
+.hscroll-thumb:active {
+  height: 10px;
+  background: rgba(55, 60, 70, 0.95);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hscroll-thumb {
+    transition: none;
+  }
+}
+
+@media print {
+  .hscroll {
+    display: none;
+  }
 }

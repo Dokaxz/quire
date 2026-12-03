@@ -1,3 +1,4 @@
+import { openChoice } from "./Choice";
 import { createEffect, createMemo, createSignal, For, Index, on, onCleanup, onMount, Show, untrack } from "solid-js";
 import { focusedTextField } from "./fieldKeys";
 import { openRegionMenu, openRegionMenuAt } from "./menu";
@@ -560,7 +561,56 @@ export function Canvas() {
   function onWheel(e: WheelEvent) {
     e.preventDefault();
     if (e.ctrlKey || e.metaKey) zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.01));
+    else if (e.shiftKey && !e.deltaX) setState("view", { x: state.view.x - e.deltaY, y: state.view.y });
     else setState("view", { x: state.view.x - e.deltaX, y: state.view.y - e.deltaY });
+    flashScrollbar();
+  }
+
+  // the page view is wider than the window (a narrow or split screen): an overlay scrollbar
+  // shows that it pans sideways, and drags it. It appears on hover and while panning.
+  const [barActive, setBarActive] = createSignal(false);
+  let barTimer: number | undefined;
+  function flashScrollbar() {
+    setBarActive(true);
+    clearTimeout(barTimer);
+    barTimer = window.setTimeout(() => setBarActive(false), 900);
+  }
+  onCleanup(() => clearTimeout(barTimer));
+  /** Scrolled distance and the most it can be, when the pages are wider than the window. */
+  const hscroll = () => {
+    const { w } = viewportSize();
+    if (!layout().pageView || !w) return null;
+    const total = pagesExtent().w * state.view.zoom + 2 * PAGE_PAD;
+    if (total <= w + 1) return null;
+    return { w, total, pos: PAGE_PAD - state.view.x };
+  };
+  const barGeom = () => {
+    const h = hscroll();
+    if (!h) return null;
+    const track = h.w - 16;
+    const thumb = Math.max(32, (h.w / h.total) * track);
+    const max = h.total - h.w;
+    return { track, thumb, max, left: 8 + (h.pos / max) * (track - thumb) };
+  };
+  function dragBar(e: PointerEvent) {
+    const g = barGeom();
+    if (!g || e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    const x0 = e.clientX;
+    const x = state.view.x;
+    const move = (m: PointerEvent) =>
+      setState("view", { x: x - ((m.clientX - x0) * g.max) / (g.track - g.thumb), y: state.view.y });
+    const up = () => {
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", up);
+    };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
   }
 
   /**
@@ -579,6 +629,18 @@ export function Canvas() {
     // a header or footer being edited keeps its keys (HeaderFooterBand.tsx)
     if (state.editing || state.hfEditing || !aimedAtPage(e.target)) return;
     const sel = state.selection;
+    // a choice selected: Enter, Space or ⌥↓ opens its list (Choice.tsx)
+    if (
+      sel.length === 1 &&
+      layout().byId.get(sel[0])?.region.kind === "choice" &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      (((e.key === "Enter" || e.key === " ") && !e.altKey && !e.shiftKey) || (e.key === "ArrowDown" && e.altKey))
+    ) {
+      e.preventDefault();
+      openChoice(sel[0]);
+      return;
+    }
     if (e.key === " " && !e.repeat) {
       spaceDown = true;
       setPanning(true);
@@ -975,6 +1037,23 @@ export function Canvas() {
         >
           ↖ Back to your document
         </button>
+      </Show>
+      <Show when={barGeom()}>
+        {(g) => (
+          <div class="hscroll" classList={{ active: barActive() }} onPointerDown={(e) => e.stopPropagation()}>
+            <div
+              class="hscroll-thumb"
+              role="scrollbar"
+              aria-orientation="horizontal"
+              aria-label="Scroll the page sideways"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round((hscroll()!.pos / g().max) * 100)}
+              style={{ left: `${g().left}px`, width: `${g().thumb}px` }}
+              onPointerDown={dragBar}
+            />
+          </div>
+        )}
       </Show>
       <Show when={marquee()}>
         {(m) => {

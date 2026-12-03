@@ -152,7 +152,7 @@ Lengths: bare numbers are **layout px (1/96 in)**, which is identical to SMath's
 | Field | Type | Notes |
 |---|---|---|
 | `id` | string, 6 chars `[a-z2-9]` | Assigned once, never renumbered. Used by `results.json`, cross-references and comments. |
-| `kind` | enum | `math` `text` `image` `table` `plot2d` `plot3d` `data` `toc` `solve` `area` `pagebreak` `legacy` |
+| `kind` | enum | `math` `text` `image` `table` `plot2d` `plot3d` `data` `toc` `solve` `choice` `area` `pagebreak` `legacy` |
 | `at` | `[x, y]` | Top-left in px. **Relative to the parent area** when nested. |
 | `size` / `width` | `[w, h]` / `w` | Only where the *user* sets it (images, plots, tables, fixed-width text). **Auto-sized content never stores its size.** |
 | `style` | object | Overrides of the named style (`{ "font": "Arial Black", "size": 12 }`) or `{ "ref": "h1" }` |
@@ -455,12 +455,45 @@ The solver is Levenberg–Marquardt with a numerical Jacobian (`crates/quire-eva
 
 A `pagebreak` is a manual page break. In the page view, in print and in the PDF, every region after it in reading order starts on the next page, as far below the top margin as it is below the break's mark (one line, 18 px, high). The mark shows on screen only and is never printed. A break at the end of the document adds no printed page. SMath's page breaks import as `pagebreak` regions; documents written before this kept them but paginated as if they weren't there.
 
+### 4.12 `choice` (a variable picked from a list)
+
+A choice defines a variable the reader picks from a list on the page, drawn `sec ≔ [W310×52 ▾]`. Its options come from a table (or any matrix) defined above it, or are written out in the region.
+
+```jsonc
+// from a table: one option per row, the list shows column 1
+{ "id": "k7q2mz", "kind": "choice", "at": [36, 400], "name": "sec", "source": "W", "value": "W310×52" }
+
+// written out: values in linear syntax, with units, or words in quotes
+{ "id": "p4d9xa", "kind": "choice", "at": [36, 450], "name": "d",
+  "options": ["10 mm", "12 mm", "16 mm"], "value": "12 mm", "index": "k" }
+```
+
+| Field | Meaning |
+|---|---|
+| `name` | The variable it defines. |
+| `source` | A matrix defined above the choice, usually a named table (§4.6). Each row is an option; a table's header row (`header.row`) titles the columns and is not one. Rows whose shown column is blank are left out. |
+| `column` | The column of `source` the list and the page show, from 1 (default 1). |
+| `options` | Instead of `source`: the options, each in linear syntax as typed (`10 mm`, `L/2`, `"S355"`). They are worked out where the choice sits. |
+| `value` | The option picked, as the list shows it: a string's text (`W310×52`, `S355`), a value with its units unquoted (`12 mm`). Absent: the first option. |
+| `index` | Optional: a second variable for the number of the option picked. For a table, its row in the table with the header row counted, so `W[i, 3]` reads the same row; for a written list, its place from 1. |
+| `note`, `notePosition` | As on a math region. |
+
+**What the variable holds.** From a written list, the value picked (`d` is 12 mm). From a table, the row picked, as a column vector in the table's column order: `sec[1]` is the section's name, `sec[3]` its third column, `A := sec[3]`. A table of one column gives the element itself. Keeping the whole row means one choice drives every property below it, and a report reads `sec ≔ W310×52` followed by `A ≔ sec₃ = 6600 mm²`.
+
+**Evaluation.** The choice runs where it sits in reading order, like any definition: the math below it sees the variable, the math above it doesn't, and picking another option works out everything below again. `value` is matched against the options by its text, then, for a quantity, by its value (`0.407 m` finds `407 mm`). A `value` no longer in the list (a row deleted or renamed) is an error on the choice, and the variable is an error below it: the choice never moves to another option by itself. A `source` not defined above, not a matrix, or with fewer columns than `column` is an error that says so.
+
+**On the page and in exports.** The page draws `name ≔` and the option picked in a field with a ▾; the list opens with a click, or with Enter, Space or ⌥↓ when the choice is selected. Printed, in the PDF and in Word, the choice is its definition as text, `sec ≔ W310×52`, with no field. A string is drawn without quotes.
+
+**Earlier versions** don't know `choice`: they show it as a placeholder box, evaluate nothing for it (so the math below that uses its variable says it is not defined), and save it back unchanged (§7).
+
+SMath's ComboBox region is not among the worksheets the importer has been tested on, so it is not converted; SMath's option lists are (§8).
+
 ## 5. Canonical serialization (what makes it Git-friendly)
 
 Every writer (the app, the CLI, the importer) **must** produce byte-identical output for the same model:
 
 1. UTF-8 without BOM, `\n` line endings, 2-space indent, trailing newline.
-2. **Key order is fixed**: `format, meta, settings, units, styles, page, requires, …, regions` at the top (`TOP_ORDER` in `canonical.rs`), and `id, kind, at, size, width, height, style, keep, disabled, locked, collapsed, of, title, name, expr, guesses, given, find, show, mode, hideInput, display, note, notePosition, text, src, alt, format, inline, source, header, columns, rows, series, surface, parametric, xrange, yrange, range, urange, vrange, grid, axes, aspect, animate, extrema, legend, palette, render, camera, caption, legacy, color, background, border, …, regions` on a region (`REGION_ORDER`), with unknown keys sorted alphabetically before `regions`. Nested objects keep their insertion order, except that a result display's `mode` is always written last in its `display` object (a region's and `settings.display`).
+2. **Key order is fixed**: `format, meta, settings, units, styles, page, requires, …, regions` at the top (`TOP_ORDER` in `canonical.rs`), and `id, kind, at, size, width, height, style, keep, disabled, locked, collapsed, of, title, name, expr, guesses, given, find, show, mode, hideInput, display, note, notePosition, text, src, alt, format, inline, source, column, options, index, value, header, columns, rows, series, surface, parametric, xrange, yrange, range, urange, vrange, grid, axes, aspect, animate, extrema, legend, palette, render, camera, caption, legacy, color, background, border, …, regions` on a region (`REGION_ORDER`), with unknown keys sorted alphabetically before `regions`. Nested objects keep their insertion order, except that a result display's `mode` is always written last in its `display` object (a region's and `settings.display`).
 3. Top-level sections and **each region are always expanded**, one key per line. Any other value is written on one line if it fits in 100 columns, otherwise expanded. The result is that changing an expression, moving a region, or toggling `collapsed` changes **exactly one line**.
 4. **Defaults are omitted** (`color` black, `show` none, `keep` false, …).
 5. **No derived data**: no computed sizes, no results, no save counters, no timestamps, no undo history.

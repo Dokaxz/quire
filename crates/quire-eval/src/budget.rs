@@ -104,6 +104,7 @@ mod tests {
                 plot: None,
                 symbolic: l.ends_with(" →"),
                 solve: None,
+                choice: None,
             })
             .collect();
         let size = if cfg!(debug_assertions) { 8 << 20 } else { 1 << 20 };
@@ -237,6 +238,7 @@ mod tests {
             plot: None,
             symbolic: false,
             solve: None,
+            choice: None,
         };
         let out = Worksheet::new(DisplaySettings::default()).run(&[input]);
         let cell = out.first().and_then(|o| o.cells.first()).and_then(|r| r.get(1)).cloned();
