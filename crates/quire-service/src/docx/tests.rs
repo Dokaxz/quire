@@ -507,6 +507,23 @@ fn typeset_documents_export_in_cambria_with_the_heading_scale() -> TestResult {
 }
 
 #[test]
+fn an_escape_after_inline_math_or_code_is_the_literal_character() -> TestResult {
+    let doc = serde_json::json!({
+        "format": "quire/1",
+        "regions": [
+            {"id": "t", "kind": "text", "text": "a $`x`\\*$`y`\\* b `c`\\_d`e`\\_ f", "at": [0, 0]}
+        ]
+    });
+    let files = unpack(&crate::export_docx(&doc, &DocxOptions::default(), None)?)?;
+    let body = text(&files, "word/document.xml")?;
+    assert!(!body.contains("<w:b/>") && !body.contains("<w:i/>"), "no emphasis: {body}");
+    let xml = Xml::parse(body)?;
+    let all: String = xml.descendants().filter(|n| is(n, W, "t")).filter_map(|n| n.text()).collect();
+    assert!(all.contains("**") && all.contains("c_d") && all.contains("e_ f"), "{all}");
+    Ok(())
+}
+
+#[test]
 fn documents_without_a_typography_keep_arial_at_10_pt() -> TestResult {
     let doc = small_document(serde_json::json!({}));
     let files = unpack(&crate::export_docx(&doc, &DocxOptions::default(), None)?)?;
