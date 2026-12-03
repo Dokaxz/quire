@@ -105,7 +105,7 @@ Open an issue with:
 
 Quire is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE) and is also sold under commercial licenses. The file-format spec and the schema are MIT OR Apache-2.0.
 
-Before a pull request can be merged, you sign the [Contributor License Agreement](CLA.md) once: a bot comments on your first pull request, and you reply with the sentence it gives. The agreement lets the project offer your contribution under both the public and the commercial licenses; you keep the copyright of your work.
+Before a pull request can be merged, you sign the [Contributor License Agreement](CLA.md) once, by commenting this sentence on your pull request: `I have read the CLA Document and I hereby sign the CLA`. A bot records it. The agreement lets the project offer your contribution under both the public and the commercial licenses; you keep the copyright of your work.
 
 By contributing, you also confirm that you have the right to contribute it. Don't copy code, unit tables or documents from other programs (SMath Studio included) unless their license allows it.
 
