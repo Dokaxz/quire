@@ -146,7 +146,7 @@ function Html(props: {
   );
 }
 
-function captionPrefix(r: Region, number: string | undefined): string {
+export function captionPrefix(r: Region, number: string | undefined): string {
   return number ? `${captionLabel(r.kind === "table" ? "table" : "figure", number)} ` : "";
 }
 
@@ -641,11 +641,11 @@ function TableBody(props: { p: Placed; part?: number }) {
   );
 }
 
-const textOf = (html: string | undefined) =>
+export const textOf = (html: string | undefined) =>
   new DOMParser().parseFromString(html ?? "", "text/html").body.textContent?.trim() ?? "";
 
 /** The text of the first heading in rendered text (a region may hold more after it). */
-const headingOf = (html: string | undefined) => {
+export const headingOf = (html: string | undefined) => {
   const doc = new DOMParser().parseFromString(html ?? "", "text/html");
   return (doc.querySelector("h1, h2, h3, h4, h5, h6") ?? doc.body).textContent?.trim() ?? "";
 };

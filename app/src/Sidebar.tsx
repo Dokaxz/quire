@@ -4,6 +4,7 @@ import { createEffect, createMemo, createSignal, For, Match, on, onCleanup, Show
 import { Portal } from "solid-js/web";
 import { announce } from "./a11y";
 import { api, confirmDiscard, DOC_EXT, isMac, pickNewNotebookPath, pickNotebookFolder } from "./api";
+import { DocumentOutline } from "./Outline";
 import { closeMenu, type MenuItems, setMenu } from "./menu";
 import {
   childrenOf,
@@ -868,36 +869,6 @@ export function focusNotebookSearch() {
   });
 }
 
-function NoNotebook() {
-  const recent = recentNotebooks();
-  return (
-    <div class="nb-welcome">
-      <p class="nb-welcome-title">Notebooks</p>
-      <p class="nb-welcome-text">Folders of notes that save themselves.</p>
-      <button class="nb-primary" onClick={() => void newNotebookDialog()}>
-        New Notebook…
-      </button>
-      <button class="nb-secondary" onClick={() => void openNotebookDialog()}>
-        Open Notebook…
-      </button>
-      <Show when={recent.length}>
-        <p class="nb-welcome-head">Recent</p>
-        <ul class="nb-recent">
-          <For each={recent}>
-            {(p) => (
-              <li>
-                <button class="nb-hit" title={p} onClick={() => void openRecentNotebook(p)}>
-                  <span class="nb-hit-title">{folderName(p)}</span>
-                </button>
-              </li>
-            )}
-          </For>
-        </ul>
-      </Show>
-    </div>
-  );
-}
-
 export function Sidebar(props: { collapsed?: boolean }) {
   let tree: HTMLUListElement | undefined;
   const searching = () => nb.query.trim().length > 0;
@@ -945,7 +916,7 @@ export function Sidebar(props: { collapsed?: boolean }) {
     <nav
       class="sidebar"
       classList={{ collapsed: !!props.collapsed }}
-      aria-label="Notebook"
+      aria-label={nb.book ? "Notebook" : "Document outline"}
       aria-hidden={props.collapsed || undefined}
       inert={props.collapsed || undefined}
       style={{ width: `${sidebarWidth()}px`, "--sb-width": `${sidebarWidth()}px` }}
@@ -987,7 +958,10 @@ export function Sidebar(props: { collapsed?: boolean }) {
           </button>
         </Show>
       </div>
-      <Show when={nb.book} fallback={<NoNotebook />}>
+      <Show
+        when={nb.book}
+        fallback={<DocumentOutline onNew={() => void newNotebookDialog()} onOpen={() => void openNotebookDialog()} />}
+      >
         {(book) => (
           <>
             <button class="nb-switcher" onClick={openSwitcher} aria-haspopup="menu" title={book().path}>
