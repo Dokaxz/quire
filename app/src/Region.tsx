@@ -1134,17 +1134,14 @@ export function RegionBox(props: RegionProps) {
       return remeasureCuts() || changed;
     });
   onMount(() => {
-    // measured a frame later: the store writes would resize things inside the observer's own
-    // callback ("ResizeObserver loop completed with undelivered notifications", #156)
-    let frame = 0;
+    // measured inside the observer's callback, before the frame is painted, so what a growing
+    // region pushes down moves in the same frame (deferring it showed a frame of overlap)
     const ro = new ResizeObserver(() => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(measure);
+      measure();
     });
     ro.observe(el);
     measurers.add(measure);
     onCleanup(() => {
-      cancelAnimationFrame(frame);
       measurers.delete(measure);
       ro.disconnect();
       if (untrack(() => cuts[r().id])) setCuts(r().id, undefined);

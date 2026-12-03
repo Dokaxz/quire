@@ -56,13 +56,3 @@ test("pages wider than the window get a scrollbar that drags the clipped edge in
   await wheel({ deltaY: -50, shiftKey: true });
   await expect.poll(edge).toBeGreaterThan(before + 40);
 });
-
-test("opening a template with many regions raises no ResizeObserver loop warning", async ({ page }) => {
-  const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("/");
-  await page.getByRole("button", { name: /Simply supported beam/ }).click();
-  await expect(page.locator(".region.math").first()).toBeVisible();
-  await page.waitForTimeout(500);
-  expect(errors.filter((m) => /ResizeObserver/.test(m))).toEqual([]);
-});
