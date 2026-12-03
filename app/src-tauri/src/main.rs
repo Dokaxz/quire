@@ -807,14 +807,6 @@ fn grant_dropped(app: &AppHandle, event: &DragDropEvent) {
 
 fn main() {
     let job = export_job();
-    // A headless export shows no window, so WebKitGTK's DMA-BUF renderer buys nothing. Without
-    // a GPU (Xvfb on CI) it can leave the page loaded but never running its script, so the
-    // export ends with "the page loaded but never started". Shared-memory rendering avoids it.
-    #[cfg(target_os = "linux")]
-    if job.is_some() && std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
-        // SAFETY: first thing in main, before any other thread exists
-        unsafe { std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1") };
-    }
     // Windows and Linux pass a double-clicked document as an argument, maybe a relative one
     let cwd = std::env::current_dir().unwrap_or_default();
     let launch_docs: Vec<PathBuf> = if job.is_some() {
