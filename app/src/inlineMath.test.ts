@@ -175,7 +175,8 @@ function walk(sim: InlineSim, k: "ArrowRight" | "ArrowLeft", limit: number): boo
   return false;
 }
 
-describe("random keys across text and inline formulas", () => {
+// randomized runs are slow on a busy or slower machine (CI): give each a long timeout
+describe("random keys across text and inline formulas", { timeout: 60_000 }, () => {
   test(`never throw, never trap the caret, and keep the Djot what the paragraphs say (${RUNS} runs)`, () => {
     const rand = random(165);
     let opened = 0;

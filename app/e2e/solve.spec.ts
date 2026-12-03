@@ -1,6 +1,7 @@
 // End to end: Insert ▸ Solve Block, edit a constraint, the values it finds used below it, an
 // error in plain words, and undo.
 import { expect, type Page, test } from "@playwright/test";
+import { classicMath } from "./prefs";
 
 async function insertBlock(page: Page) {
   await page.goto("/");
@@ -13,6 +14,7 @@ async function insertBlock(page: Page) {
 }
 
 test("a solve block finds values the math below it uses, and undo puts it back", async ({ page }) => {
+  await classicMath(page);
   const block = await insertBlock(page);
   const find = block.locator('[data-line$=":f"]');
   // the example is solved at once: x² + y² = 4 with y = 2x gives x = 2/√5, y = 4/√5

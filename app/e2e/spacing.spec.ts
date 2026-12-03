@@ -1,5 +1,6 @@
 // Vertical rhythm: lines are spaced by their real height, and a line that grows pushes what is below.
 import { expect, type Page, test } from "@playwright/test";
+import { classicMath } from "./prefs";
 
 const regions = (page: Page) => page.locator(".region");
 /** One grid step, in screen px at 100 %. */
@@ -135,6 +136,7 @@ test("a line typed under a fraction keeps its gap when the measuring comes late"
 });
 
 test("an error appearing under a line pushes the next line down, and undo puts both back", async ({ page }) => {
+  await classicMath(page);
   await blank(page);
   await typeStacked(page, "a:=1", "b:=a+1", "c:=2");
   await expect(regions(page)).toHaveCount(3);
@@ -155,6 +157,7 @@ test("an error appearing under a line pushes the next line down, and undo puts b
 });
 
 test("a line growing leaves what is in another column where it is", async ({ page }) => {
+  await classicMath(page);
   await blank(page);
   await typeStacked(page, "a:=1", "b:=2");
   const line = (name: string) => regions(page).filter({ hasText: `${name} is defined as` });
@@ -176,6 +179,7 @@ test("a line growing leaves what is in another column where it is", async ({ pag
 });
 
 test("typing in a line doesn't move the lines around it", async ({ page }) => {
+  await classicMath(page);
   await blank(page);
   await typeStacked(page, "a:=1", "b:=a+1", "c:=2");
   await expect(regions(page)).toHaveCount(3);

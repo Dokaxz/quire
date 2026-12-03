@@ -1,4 +1,4 @@
-// Inline math in a paragraph, with Settings ▸ Editing ▸ Edit math in place on (#165, phase 3b): the
+// Inline math in a paragraph, with the in-place math editor on (#165, phase 3b): the
 // ProseMirror node view of a `math` node. It is drawn typeset, exactly as the text draws it when
 // it isn't edited, and while the text's selection is on it (inlineMath.ts) it holds the formula's
 // editor (MathInPlace.tsx), drawn the same way: the paragraph never moves as the caret goes in and

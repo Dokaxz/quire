@@ -1,4 +1,4 @@
-// Math typed into the typeset formula itself (#165, Settings ▸ Editing ▸ Edit math in place):
+// Math typed into the typeset formula itself (#165, Settings ▸ Editing ▸ Math editor):
 // the formula on the page is the editor. Keys go to the edit tree (mathTree.ts), which is drawn
 // at every keystroke exactly as the stored formula is drawn (mathDraw.ts), so nothing moves when
 // the edit starts, while it goes on, or when it ends. A hidden field takes the keyboard (IME,

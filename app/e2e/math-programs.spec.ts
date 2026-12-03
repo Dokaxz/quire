@@ -1,14 +1,9 @@
 // End to end: programs (#165 phase 3a, #175). If-chains are drawn as `if … else if … else` for
-// everyone; with Settings ▸ Editing ▸ Edit math in place on, programs are typed in place (Enter
+// everyone; programs are typed in place (Enter
 // adds a line, `else if ` adds a branch), ⌥← ⌥→ jump by words, and a screen reader hears where
 // the caret goes. The keys: docs/07-math-editing.md § Programs.
 import { expect, type Page, test } from "@playwright/test";
-
-const inPlace = (page: Page) =>
-  page.addInitScript(() => {
-    const prefs = JSON.parse(localStorage.getItem("quire.prefs") ?? "{}");
-    localStorage.setItem("quire.prefs", JSON.stringify({ ...prefs, mathInPlace: true }));
-  });
+import { classicMath } from "./prefs";
 
 async function blank(page: Page) {
   await page.goto("/");
@@ -39,8 +34,6 @@ const wordKey = (page: Page) =>
   page.evaluate(() => (/Mac/.test(navigator.userAgent) ? "Alt" : "Control")) as Promise<"Alt" | "Control">;
 
 test.describe("edited in place", () => {
-  test.beforeEach(({ page }) => inPlace(page));
-
   test("Structures ▸ if / else if / else, filled in: the grade example, stored as nested if", async ({ page }) => {
     await blank(page);
     await typeKeys(page, "grade(x):=");
@@ -256,6 +249,7 @@ test.describe("edited in place", () => {
 });
 
 test("with the setting off, an if-chain is drawn as rows, and a single if on one line", async ({ page }) => {
+  await classicMath(page);
   await blank(page);
   await typeKeys(page, "g(x):=if(x>0,1,if(x<0,-1,0))");
   await page.keyboard.press("Enter");

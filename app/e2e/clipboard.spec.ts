@@ -1,6 +1,7 @@
 // End to end: copy and paste between documents, to other apps and from them.
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
+import { classicMath } from "./prefs";
 
 const regions = (page: Page) => page.locator(".region");
 
@@ -54,6 +55,7 @@ test("copies regions into another document", async ({ page, context }) => {
 });
 
 test("copies math, text and tables for other apps", async ({ page }) => {
+  await classicMath(page);
   await blank(page);
   await typeLines(page, "q:=12 kN/m", "M:=q*2 m=", "The span is simply supported.");
   await expect(regions(page).nth(1)).toContainText(/=24\s*kN$/);
@@ -72,6 +74,7 @@ test("copies math, text and tables for other apps", async ({ page }) => {
 });
 
 test("a copy right after typing has what was typed, before the results catch up", async ({ page }) => {
+  await classicMath(page);
   await blank(page);
   await typeLines(page, "q:=12 kN/m", "The span");
   await expect(regions(page).nth(1).locator("p")).toHaveText("The span");
@@ -122,6 +125,7 @@ test("pastes lines of text as math and text regions", async ({ page }) => {
 });
 
 test("pastes LaTeX as linear math", async ({ page }) => {
+  await classicMath(page);
   await blank(page);
   await typeLines(page, "q:=12 kN/m", "L:=6 m");
   await page.mouse.click(700, 400);

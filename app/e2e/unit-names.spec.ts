@@ -2,6 +2,7 @@
 // carries the same faint mark as a redefinition, with the explanation on hover.
 import { expect, type Page, test } from "@playwright/test";
 import { audit } from "./axe";
+import { classicMath } from "./prefs";
 
 const regions = (page: Page) => page.locator(".region");
 
@@ -21,6 +22,7 @@ async function blank(page: Page) {
 const NOTE = "W is the unit watt; if you meant a variable, define it above";
 
 test("an undefined name read as a unit is marked, and a unit after a number is not", async ({ page }) => {
+  await classicMath(page);
   await blank(page);
   await typeLines(page, "M := 40 N", "z := M/W", "P := 5 W", "q := 2 kN*m");
   await expect(regions(page)).toHaveCount(4);

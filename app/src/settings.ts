@@ -4,6 +4,7 @@ import { createStore } from "solid-js/store";
 import type { Doc } from "./types";
 
 export type Theme = "system" | "light" | "dark";
+export type MathEditor = "inPlace" | "linear";
 export type CanvasPattern = "dots" | "grid" | "lines" | "plain";
 
 export interface Prefs {
@@ -22,8 +23,11 @@ export interface Prefs {
   onLaunch: "welcome" | "last" | "blank";
   /** Hover explanations for units and constants. */
   tooltips: boolean;
-  /** Math is typed into the typeset formula itself rather than a line of text under it (#165). */
-  mathInPlace: boolean;
+  /**
+   * How math is edited: typed into the typeset formula itself (#165), or in a line of text under it
+   * (the classic editor). In place by default now; it was `mathInPlace`, off by default, before.
+   */
+  mathEditor: MathEditor;
   /** Enter / Backspace on empty space open or close a line, moving what is below. */
   shiftContent: boolean;
   /** Resolution of images in exported PDFs; 0 keeps them as they are. */
@@ -48,7 +52,7 @@ const DEFAULTS: Prefs = {
   pageBreaks: true,
   onLaunch: "welcome",
   tooltips: true,
-  mathInPlace: false,
+  mathEditor: "inPlace",
   shiftContent: true,
   exportDpi: 300,
   compressPhotos: true,
@@ -62,13 +66,28 @@ const DEFAULTS: Prefs = {
 
 const KEY = "quire.prefs";
 
-function load(): Prefs {
+/**
+ * Preferences from what was stored. Everything is saved back whole, so an install holds every key
+ * it ever had: `mathInPlace` (0.7, off unless switched on) is dropped here and never read, so
+ * that in place is the editor for everyone until they choose the classic one in `mathEditor`.
+ */
+export function parsePrefs(raw: string | null): Prefs {
   try {
-    const stored = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") };
+    const { mathInPlace: _gone, ...kept } = JSON.parse(raw ?? "{}");
+    const stored: Prefs = { ...DEFAULTS, ...kept };
+    if (stored.mathEditor !== "inPlace" && stored.mathEditor !== "linear") stored.mathEditor = DEFAULTS.mathEditor;
     // 10 pt was the default before documents were typeset, stored with every other preference:
     // it meant "the default", not a choice
     if (stored.size === 10) stored.size = 0;
     return stored;
+  } catch {
+    return { ...DEFAULTS };
+  }
+}
+
+function load(): Prefs {
+  try {
+    return parsePrefs(localStorage.getItem(KEY));
   } catch {
     return { ...DEFAULTS };
   }

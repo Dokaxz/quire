@@ -23,7 +23,7 @@ import { naturalKeys } from "./naturalKeys";
 import { mathml } from "./math";
 import { drawLine, textMathml } from "./mathDraw";
 import { InlineSim } from "./inlineSim";
-import { parseEditable } from "./richtext";
+import { parseEditable, schema, toDjot } from "./richtext";
 
 interface Fs {
   existsSync(p: string): boolean;
@@ -392,6 +392,92 @@ describe.skipIf(!haveEngine)("against the engine", { timeout: 120_000 }, () => {
     expect(t.formulas - t.unparsed).toBeGreaterThan(3);
   });
 
+  test("text typed at a line's start that Djot would read as block syntax comes back as typed", () => {
+    // what Djot reads as a block start: bullets, ordered markers, divs, rules, headings, quotes,
+    // tables, footnotes, fences, definitions, with and without spaces before them
+    const starts = [
+      "+ x",
+      "- x",
+      "-",
+      "+",
+      "* x",
+      "1. x",
+      "1) x",
+      "(1) x",
+      "a. x",
+      "A) x",
+      "iv. x",
+      "(i) x",
+      "12.",
+      ":",
+      ": x",
+      "::: x",
+      ":::",
+      "---",
+      "- - -",
+      "***",
+      "# x",
+      "## x",
+      "> x",
+      "| x |",
+      "|---|",
+      "[^1]: x",
+      "```",
+      "``` js",
+      "~~~",
+      "{.a}",
+      "^ x",
+      "$$",
+      "% x",
+      "= x",
+      "<a>",
+      "- [ ] x",
+      "-- x",
+      "1.x",
+      "+x",
+      "a.b",
+    ];
+    const bad: string[] = [];
+    const { hard_break } = schema.nodes;
+    const doc = (...lines: string[]) =>
+      schema.node(
+        "doc",
+        null,
+        schema.node(
+          "paragraph",
+          null,
+          lines.flatMap((l, i) => [...(i ? [hard_break.create()] : []), schema.text(l)]),
+        ),
+      );
+    const words = (d: ReturnType<typeof doc>) => {
+      const out: string[] = [];
+      // (a line break is "\n"; Djot ignores the spaces around it)
+      d.forEach((p) =>
+        out.push(
+          p
+            .textBetween(0, p.content.size, "\n", "\n")
+            .replace(/[ \t]*\n[ \t]*/g, "\n")
+            .replace(/…/g, "...")
+            // (dashes become en and em dashes: typography, not block syntax)
+            .replace(/[-–—]+/g, "-")
+            .trim(),
+        ),
+      );
+      return out.filter(Boolean);
+    };
+    for (const st of starts) {
+      for (const lead of ["", " ", "   "]) {
+        for (const d of [doc(lead + st), doc("before", lead + st), doc(lead + st, "after"), doc("x", lead + st, "y")]) {
+          const djot = toDjot(d);
+          const back = parseEditable(call<string>("djot_html", { src: djot })).doc;
+          if (JSON.stringify(words(back)) !== JSON.stringify(words(d)) || back.childCount !== d.childCount)
+            bad.push(`${JSON.stringify(words(d))} -> ${JSON.stringify(djot)} -> ${JSON.stringify(words(back))}`);
+        }
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
   test("random keys across text and inline formulas always leave Djot the engine reads as the paragraphs say", () => {
     let seed = Number(env.env.MATHTREE_SEED ?? 35);
     const rand = (n: number) => {
@@ -412,7 +498,6 @@ describe.skipIf(!haveEngine)("against the engine", { timeout: 120_000 }, () => {
     const STARTS = ["‸", "x ‸$a/b$ y", "The moment $M := q*L^2/8$‸ at *midspan*.", "$a$$b$‸ and `code`"];
     const runs = Number(env.env.INLINE_RUNS ?? 300);
     let formulasSeen = 0;
-    let misread = 0;
     for (let run = 0; run < runs; run++) {
       const sim = new InlineSim(STARTS[run % STARTS.length]);
       for (let k = 0; k < 30; k++) {
@@ -440,11 +525,7 @@ describe.skipIf(!haveEngine)("against the engine", { timeout: 120_000 }, () => {
         d.forEach((p) => out.push(p.textContent.replace(/\s+/g, " ").replace(/…/g, "...").trim()));
         return out.filter(Boolean);
       };
-      // jotdown reads an escaped `*` or `_` right after a closing backtick (`` `x`\*$`y`\* ``) as
-      // emphasis: a parser bug that code spans have as well, apart from this work. Its formulas
-      // still read alike (above); only the text's marks differ.
-      if (/`\\[*_]/.test(djot)) misread++;
-      else expect(text(back), where).toEqual(text(sim.state.doc));
+      expect(text(back), where).toEqual(text(sim.state.doc));
       // and the engine evaluates each of them, numbered in order
       const doc = { format: "quire/1", regions: [{ id: "t", kind: "text", at: [0, 0], text: djot }] };
       const rep = call<{ regions: { id: string }[]; html: Record<string, string> }>("report", { doc });
@@ -460,8 +541,7 @@ describe.skipIf(!haveEngine)("against the engine", { timeout: 120_000 }, () => {
       expect(shows, where).toEqual(exprs.map((x) => splitShow(x).show));
     }
     console.info(
-      `inline: ${runs} sequences of 30 keys over text and formulas, ${formulasSeen} formulas, all read back ` +
-        `(the text of ${misread} not compared: jotdown's escape after a backtick)`,
+      `inline: ${runs} sequences of 30 keys over text and formulas, ${formulasSeen} formulas, all read back, text included`,
     );
     expect(formulasSeen).toBeGreaterThan(runs / 2);
   });
