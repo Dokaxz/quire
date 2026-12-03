@@ -25,7 +25,7 @@ Quire is a calculation notebook: you write maths with units the way you would on
 ### Rust
 
 - `rustfmt` with `rustfmt.toml` (110 columns), and `clippy -D warnings`.
-- Edition 2024, Rust 1.90 or newer (`Cargo.toml` `rust-version`).
+- Edition 2024, Rust 1.94 or newer (`Cargo.toml` `rust-version`).
 - Engine errors are values (`quire_eval::Error`, `ServiceError`), never panics: a document is untrusted input, and any expression a user can type must give an error message, not a crash.
 - Public items get a `///` comment when the name doesn't say everything. Each module starts with `//!`.
 - Tests live next to the code in `#[cfg(test)] mod tests` (or a sibling `tests.rs` when they are long, as in `symbolic/`).

@@ -395,6 +395,9 @@ mod tests {
     /// dictionary with the job title, and WebKit's links on the first page.
     fn printed() -> Document {
         let mut doc = Document::with_version("1.3");
+        // A document loaded from Quartz has a classic xref table. lopdf 0.47 saves a new
+        // document with a cross-reference stream, which is a PDF 1.5 feature.
+        doc.reference_table.cross_reference_type = lopdf::xref::XrefType::CrossReferenceTable;
         let pages = doc.new_object_id();
         let annots: Vec<Object> =
             ["tauri://localhost#ref:h21", "https://example.com/en", "tauri://localhost#ref:gone"]
