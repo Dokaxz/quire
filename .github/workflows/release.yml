@@ -4,7 +4,8 @@
 # Actions tab ("Run workflow", on main only).
 #
 # Nothing is built until `check` has seen that the tag matches the version in Cargo.toml,
-# app/package.json and tauri.conf.json, that the commit is on main, and that CI passed on it.
+# app/package.json and tauri.conf.json, that the commit is on main, and that CI passed on it
+# (on main, or on the pull request that made it when that run tested the same files).
 # The draft release is created once, by `draft`, before the three builds start; the builds only
 # upload to it by id (tauri-action would otherwise create one release per job when none exists yet).
 # The build job holds the updater's signing key, so every action it uses is pinned by commit.
@@ -66,11 +67,31 @@ jobs:
             echo "::error::$GITHUB_SHA is not on main"
             exit 1
           fi
-      # CI starts on the same push as the tag, so it may still be running: wait for it
+      # The pull request that made this commit usually tested the very same files: when its merge
+      # changed nothing (the branch was up to date with main), the merge commit has the pull
+      # request's tree. A passing pull request run counts then, if every desktop job ran and passed
+      # and the Linux PDF export passed too (on a pull request that step doesn't fail its job, so its
+      # "Report a failed PDF export" step must have been skipped). Otherwise wait for CI on main,
+      # which starts on the same push as the tag and may still be running.
       - name: CI passed on this commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          tree=$(git rev-parse "$GITHUB_SHA^{tree}")
+          need='["test","app-linux","app-macos-windows (macos-latest)","app-macos-windows (windows-latest)"]'
+          for run in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --event pull_request \
+              --status success --limit 40 --json databaseId,headSha --jq '.[] | "\(.databaseId):\(.headSha)"'); do
+            id=${run%%:*}; sha=${run#*:}
+            [ "$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$sha" --jq .tree.sha 2>/dev/null)" = "$tree" ] || continue
+            ok=$(gh run view "$id" --repo "$GITHUB_REPOSITORY" --json jobs --jq "
+              ($need - [.jobs[] | select(.conclusion == \"success\") | .name] | length == 0) and
+              ([.jobs[] | select(.name == \"app-linux\") | .steps[] | select(.name == \"Report a failed PDF export\") | .conclusion][0] == \"skipped\")")
+            if [ "$ok" = true ]; then
+              echo "Pull request CI run $id passed on $sha, which has this commit's files"
+              exit 0
+            fi
+            echo "Pull request CI run $id has this commit's files but skipped or failed a desktop check"
+          done
           for _ in $(seq 1 120); do
             run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$GITHUB_SHA" \
               --event push --limit 1 --json status,conclusion --jq '.[0] // {} | "\(.status) \(.conclusion)"')
