@@ -1,6 +1,7 @@
 // How a formula shows its result (#188): formula and result, hide result, result only, omit
 // formula, and show all with the values substituted. Set from the right-click menu, the
 // Inspector, the document's default and the keyboard; kept on save; printed as drawn.
+// Shortcuts press Meta: the test browser says it is a Mac, also on the Linux CI.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -93,7 +94,7 @@ test("the submenu works from the keyboard", async ({ page }) => {
 test("the Inspector sets the display, and follows the document's default", async ({ page }) => {
   await openDoc(page);
   await formula(page).click();
-  await page.keyboard.press("ControlOrMeta+Alt+i");
+  await page.keyboard.press("Meta+Alt+i");
   const select = page.getByRole("combobox", { name: "Display" });
   await expect(select).toHaveValue("document");
   for (const [mode, label] of [
@@ -124,21 +125,21 @@ test("a formula's own display wins over the document's", async ({ page }) => {
   // the document's default is written as no display of its own
   await expectDrawn(page, "Show All with Values");
   // (the menu left the formula selected)
-  await page.keyboard.press("ControlOrMeta+Alt+i");
+  await page.keyboard.press("Meta+Alt+i");
   await expect(page.getByRole("combobox", { name: "Display" })).toHaveValue("document");
 });
 
 test("the command palette and ⌥⌘R set the display of the selected formula", async ({ page }) => {
   await openDoc(page);
   await formula(page).click();
-  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.press("Meta+k");
   await page.keyboard.type("Show All with Values");
   await page.keyboard.press("Enter");
   await expectDrawn(page, "Show All with Values");
   // round the five from there (the formula is still selected): back to the start
-  await page.keyboard.press("ControlOrMeta+Alt+r");
+  await page.keyboard.press("Meta+Alt+r");
   await expectDrawn(page, "Formula and Result");
-  await page.keyboard.press("ControlOrMeta+Alt+r");
+  await page.keyboard.press("Meta+Alt+r");
   await expectDrawn(page, "Hide Result");
   await expect(page.locator(".toast")).toHaveText("Hide Result");
 });
@@ -148,7 +149,7 @@ test("save and reopen keep the display; the file writes mode last", async ({ pag
   await displayFromMenu(page, "Show All with Values");
   await expectDrawn(page, "Show All with Values");
   page.once("dialog", (d) => void d.accept(doc));
-  await page.keyboard.press("ControlOrMeta+s");
+  await page.keyboard.press("Meta+s");
   await expect(page.locator(".toast")).toHaveText("Saved Display");
   const saved = readFileSync(join(doc, "document.json"), "utf8");
   expect(saved).toContain('"display": { "decimals": 2, "mode": "substituted" }');
@@ -234,7 +235,7 @@ test("a display changes how lines are drawn, never where regions are or the orde
     });
   const before = await places();
   const errors = page.getByRole("button", { name: /\d+ errors?/ });
-  await page.keyboard.press("ControlOrMeta+Alt+,");
+  await page.keyboard.press("Meta+Alt+,");
   const docSelect = page.getByRole("combobox", { name: "Display" });
   for (const mode of ["substituted", "result", "name-result", "formula", "substituted"]) {
     await docSelect.selectOption(mode);
