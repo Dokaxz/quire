@@ -85,7 +85,7 @@ test("zooming the page view out scales every region and keeps line breaks", asyn
   const zoomTo = async (label: string) => {
     for (let i = 0; i < 10 && (await zoomLabel(page)) !== label; i++) {
       await page.locator("button.zoom").click();
-      const item = page.getByRole("menuitemcheckbox", { name: label, exact: true });
+      const item = page.getByRole("menuitemradio", { name: label, exact: true });
       // 25% is not in the menu: Zoom Out down to it (the smallest zoom)
       await ((await item.count()) ? item : page.getByRole("menuitem", { name: "Zoom Out" })).click();
     }

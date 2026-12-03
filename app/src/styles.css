@@ -224,34 +224,30 @@ body {
   background: var(--button-hover);
 }
 
-.glyph {
-  display: inline-block;
-  font-family: var(--math-font);
-  font-size: 14px;
-  line-height: 1;
+/* the toolbar's icons (icons.tsx), a touch lighter than the label beside them */
+.toolbar .glyph {
+  flex: none;
   opacity: 0.85;
 }
 
-/* an italic x with its exponent: room for the overhang, exponent kept inside the line box */
-.math-glyph {
-  padding: 0 2px 0 1px;
-  font-style: italic;
+/* a menu button's ▾ sits close to its label */
+.toolbar button .chevron {
+  flex: none;
+  margin: 1px -2px 0 -1px;
 }
 
-.math-glyph sup {
-  position: relative;
-  top: -0.45em;
-  margin-left: 1px;
-  font-size: 0.62em;
-  font-style: normal;
-  line-height: 0;
-  vertical-align: baseline;
+/* one family: every control in the toolbar is 26 px high with 6 px corners (.toolbar button);
+   in dark, a hairline of light along the top lifts them off the bar as macOS's own buttons are */
+@media (prefers-color-scheme: dark) {
+  .toolbar button {
+    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.07);
+  }
 }
 
 .status {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   white-space: nowrap;
 }
 
@@ -260,15 +256,34 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.toolbar button.errors {
+/* errors and failing checks are one kind of news: the same red tint and weight */
+.toolbar button.errors,
+.toolbar button.checks-pill.failing {
   background: rgba(209, 48, 42, 0.12);
-  color: var(--error-ink);
+  color: #a61f1f; /* 4.5:1 on its tint over the light toolbar */
   font-weight: 600;
+}
+
+@media (prefers-color-scheme: dark) {
+  .toolbar button.errors,
+  .toolbar button.checks-pill.failing {
+    color: var(--error-ink);
+  }
+}
+
+.toolbar button.checks-pill {
+  font-weight: 600;
+}
+
+.toolbar button.errors:hover,
+.toolbar button.checks-pill.failing:hover {
+  background: rgba(209, 48, 42, 0.18);
 }
 
 .toolbar button.zoom {
   min-width: 52px;
   justify-content: center;
+  gap: 5px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1015,6 +1030,8 @@ ms.str {
 }
 
 .disclosure {
+  display: inline-grid;
+  place-items: center;
   width: 18px;
   height: 16px;
   padding: 0;
@@ -1037,28 +1054,6 @@ ms.str {
   background: rgba(30, 32, 38, 0.92);
   color: #fff;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.2);
-}
-
-/* ---------------------------------------------------------------- view toggle */
-
-.segmented {
-  display: inline-flex;
-  padding: 2px;
-  border-radius: 7px;
-  background: var(--button);
-}
-
-.toolbar .segmented button {
-  height: 22px;
-  padding: 0 10px;
-  background: transparent;
-  color: var(--muted);
-}
-
-.toolbar .segmented button.on {
-  background: var(--chrome);
-  color: var(--chrome-ink);
-  box-shadow: 0 0.5px 2px rgba(0, 0, 0, 0.18);
 }
 
 /* ---------------------------------------------------------------- page view */
@@ -1620,6 +1615,8 @@ ms.str {
 }
 
 .toolbar .icon-btn {
+  justify-content: center;
+  min-width: 30px;
   padding: 0 7px;
 }
 
@@ -2543,6 +2540,12 @@ ms.str {
   font-size: 12px;
 }
 
+/* a submenu's › */
+.cm-sub {
+  display: block;
+  margin-right: -3px;
+}
+
 .cm-item:hover .cm-shortcut {
   color: rgba(255, 255, 255, 0.8);
 }
@@ -2968,8 +2971,11 @@ ms.str {
 }
 
 .settings-close {
+  display: inline-grid;
+  place-items: center;
   width: 24px;
   height: 24px;
+  padding: 0;
   border: 0;
   border-radius: 6px;
   background: none;
@@ -3124,8 +3130,10 @@ ms.str {
   color: var(--muted) !important;
 }
 
-.find-nav {
-  font-size: 15px !important;
+.find-nav,
+.find-toggle {
+  display: inline-grid;
+  place-items: center;
 }
 
 .findbar .find-act {
@@ -3429,6 +3437,9 @@ ms.str {
 }
 
 .template-delete {
+  display: grid;
+  place-items: center;
+  padding: 0;
   position: absolute;
   top: 6px;
   right: 6px;
@@ -3524,9 +3535,8 @@ ms.str {
 }
 
 .fb-more {
-  padding: 0 2px;
-  font-size: 15px;
-  letter-spacing: 1px;
+  display: inline-flex;
+  padding: 0 1px;
 }
 
 .fb-more-pop {
@@ -3596,7 +3606,6 @@ ms.str {
 }
 
 @container main (max-width: 640px) {
-  .status .segmented,
   .status .zoom {
     display: none;
   }
@@ -4169,6 +4178,11 @@ a.xref-missing {
   font-weight: 600;
 }
 
+.page-popover-head .insp-mini {
+  display: inline-grid;
+  place-items: center;
+}
+
 .page-popover-foot {
   display: flex;
   justify-content: flex-end;
@@ -4228,7 +4242,9 @@ a.xref-missing {
 }
 
 .plot-this > span {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 4px;
   padding: 1px 7px;
   border: 1px solid var(--chrome-border);
   border-radius: 10px;
@@ -5094,6 +5110,9 @@ a.xref-missing {
 }
 
 .plot-tools button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-width: 22px;
   height: 22px;
   padding: 0 6px;
@@ -6364,7 +6383,6 @@ body.resizing-sidebar {
 .crumb-note,
 .cm-item,
 .toolbar button,
-.segmented button,
 .welcome-item,
 .insp-tab {
   transition:

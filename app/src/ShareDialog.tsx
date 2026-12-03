@@ -6,6 +6,7 @@ import { useModal } from "./a11y";
 import { api, isTauri } from "./api";
 import { hasImages, linkFor, WEB_URL } from "./share";
 import { commitEditing, state } from "./store";
+import { Icon } from "./icons";
 
 export const [shareOpen, setShareOpen] = createSignal(false);
 
@@ -61,7 +62,7 @@ function Dialog() {
         <header role="none">
           <h2>Share link</h2>
           <button class="settings-close" onClick={close} aria-label="Close">
-            ✕
+            <Icon name="close" />
           </button>
         </header>
         <div class="settings-body share-body">

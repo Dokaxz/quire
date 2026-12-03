@@ -82,6 +82,7 @@ import {
 } from "./store";
 import type { Expr, Fix, Region } from "./types";
 import { bodySize, mathSize, typeset } from "./typography";
+import { Icon } from "./icons";
 
 export interface RegionProps {
   region: Region;
@@ -536,7 +537,7 @@ function AreaBody(props: { p: Placed }) {
           aria-label={r().collapsed ? "Expand area" : "Collapse area"}
           aria-expanded={!r().collapsed}
         >
-          {r().collapsed ? "▸" : "▾"}
+          <Icon name={r().collapsed ? "chevronRight" : "chevronDown"} size={14} />
         </button>
         <Html html={state.report?.html[`${r().id}:title`]} class="area-title" />
       </div>
@@ -1327,7 +1328,10 @@ export function RegionBox(props: RegionProps) {
             insertPlot();
           }}
         >
-          <span>∿ Plot</span>
+          <span>
+            <Icon name="plot" size={12} />
+            Plot
+          </span>
         </button>
       </Show>
     </div>

@@ -53,7 +53,7 @@ import { SettingsDialog } from "./SettingsDialog";
 import { HelpDialog, setHelpOpen } from "./HelpDialog";
 import { Palette, setPaletteOpen } from "./Palette";
 import { RefPicker, setRefPickerOpen } from "./RefPicker";
-import { Icon } from "./icons";
+import { Chevron, Icon } from "./icons";
 import type { Doc, RegionView } from "./types";
 import { closeMenu, setMenu } from "./menu";
 import { checks, failing, tableName } from "./checks";
@@ -582,27 +582,36 @@ function togglePageGuides() {
   if (layout().pageView) flash(on ? "Page guides will show on the canvas" : "Page guides hidden on the canvas");
 }
 
-/** The toolbar's zoom percentage: common sizes, and fitting the page to the window. */
+/**
+ * The toolbar's view menu, under its zoom percentage: the free canvas or pages (a choice made
+ * about once per document, so it no longer takes a switch in the toolbar), common sizes, and
+ * fitting the page to the window.
+ */
 function openZoomMenu(e: MouseEvent) {
   const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
   const to = (z: number) => () => (closeMenu(), zoomCenter(z / state.view.zoom));
   const pages = layout().pageView;
+  const k = isMac ? "⇧⌘P" : "Ctrl+Shift+P";
   setMenu({
     x: box.right - 180,
     y: box.bottom + 4,
     items: [
+      { label: "Canvas", radio: true, checked: !pages, run: () => (closeMenu(), pages && togglePageView()) },
+      { label: "Pages", radio: true, checked: pages, shortcut: k, run: () => (closeMenu(), pages || togglePageView()) },
+      // the canvas's view options sit with its view (the web version has no View menu)
+      ...(pages
+        ? []
+        : [{ label: "Page Guides", checked: prefs.pageBreaks, run: () => (closeMenu(), togglePageGuides()) }]),
+      null,
       ...[50, 75, 100, 125, 150, 200].map((p) => ({
         label: `${p}%`,
+        radio: true,
         checked: Math.round(state.view.zoom * 100) === p,
         run: to(p / 100),
       })),
       null,
       { label: pages ? "Fit Page Width" : "Fit Printable Width", run: () => (closeMenu(), zoomToFit("width")) },
       ...(pages ? [{ label: "Fit Whole Page", run: () => (closeMenu(), zoomToFit("page")) }] : []),
-      // the canvas's view options sit with its zoom (the web version has no View menu)
-      ...(pages
-        ? []
-        : [{ label: "Page Guides", checked: prefs.pageBreaks, run: () => (closeMenu(), togglePageGuides()) }]),
       null,
       { label: "Zoom In", shortcut: "⌘=", run: () => (closeMenu(), zoomCenter(1.2)) },
       { label: "Zoom Out", shortcut: "⌘-", run: () => (closeMenu(), zoomCenter(1 / 1.2)) },
@@ -1162,10 +1171,9 @@ export function App() {
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => runCommand("insert_math")}
               title="Math (⇧⌘M)"
+              aria-label="Math"
             >
-              <span class="glyph math-glyph" aria-hidden="true">
-                x<sup>2</sup>
-              </span>
+              <Icon name="math" class="glyph" />
               <span class="tool-label">Math</span>
             </button>
             {/* as ⇧⌘T: keeps the math being typed open, so the line becomes text (#152) */}
@@ -1173,17 +1181,15 @@ export function App() {
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => runCommand("insert_text")}
               title="Text (⇧⌘T)"
+              aria-label="Text"
             >
-              <span class="glyph" aria-hidden="true">
-                ¶
-              </span>{" "}
+              <Icon name="text" class="glyph" />
               <span class="tool-label">Text</span>
             </button>
-            <button onClick={(e) => openInsertMenu(e)} title="Insert" aria-haspopup="menu">
-              <span class="glyph" aria-hidden="true">
-                ＋
-              </span>{" "}
+            <button onClick={(e) => openInsertMenu(e)} title="Insert" aria-label="Insert" aria-haspopup="menu">
+              <Icon name="plus" class="glyph" />
               <span class="tool-label">Insert</span>
+              <Chevron />
             </button>
           </div>
           <div
@@ -1211,24 +1217,6 @@ export function App() {
                   : `✓ ${checks().length} ${checks().length === 1 ? "check" : "checks"}`}
               </button>
             </Show>
-            <div class="segmented" role="group" aria-label="View">
-              <button
-                classList={{ on: !layout().pageView }}
-                aria-pressed={!layout().pageView}
-                onClick={() => layout().pageView && togglePageView()}
-                title="Free canvas"
-              >
-                Canvas
-              </button>
-              <button
-                classList={{ on: layout().pageView }}
-                aria-pressed={layout().pageView}
-                onClick={() => !layout().pageView && togglePageView()}
-                title="Page view (⇧⌘P)"
-              >
-                Pages
-              </button>
-            </div>
             <button class="share-btn" onClick={() => runCommand("share_link")} title="Share a link">
               Share
             </button>
@@ -1256,11 +1244,12 @@ export function App() {
             <button
               class="zoom"
               onClick={(e) => openZoomMenu(e)}
-              title="Zoom"
-              aria-label={`Zoom ${Math.round(state.view.zoom * 100)}%`}
+              title="View and zoom"
+              aria-label={`View and zoom, ${layout().pageView ? "pages" : "canvas"}, ${Math.round(state.view.zoom * 100)}%`}
               aria-haspopup="menu"
             >
-              {Math.round(state.view.zoom * 100)}%
+              <span class="zoom-value">{Math.round(state.view.zoom * 100)}%</span>
+              <Chevron />
             </button>
             {/* the Help menu's place, without a menu bar */}
             <Show when={!isTauri}>

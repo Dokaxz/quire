@@ -15,6 +15,7 @@ import {
   settingsOpen,
   type Theme,
 } from "./settings";
+import { Icon } from "./icons";
 
 const PAPERS: [string, string][] = ["A4", "A3", "A5", "Letter", "Legal"].map((p) => [p, p]);
 
@@ -46,7 +47,7 @@ function Dialog() {
         <header role="none">
           <h2 id="settings-title">Settings</h2>
           <button class="settings-close" onClick={close} aria-label="Close">
-            ✕
+            <Icon name="close" />
           </button>
         </header>
         <div class="settings-body insp-body">

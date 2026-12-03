@@ -2,6 +2,7 @@
 import { createSignal, For, type JSX, onCleanup, onMount, Show } from "solid-js";
 import { useModal } from "./a11y";
 import { isMac } from "./api";
+import { Icon } from "./icons";
 
 export const [helpOpen, setHelpOpen] = createSignal(false);
 
@@ -181,7 +182,7 @@ function Dialog() {
         <header role="none">
           <h2>Quick reference</h2>
           <button class="settings-close" onClick={close} aria-label="Close">
-            ✕
+            <Icon name="close" />
           </button>
         </header>
         <div class="settings-body help-body" tabIndex={0} aria-label="Quick reference">

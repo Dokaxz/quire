@@ -21,6 +21,7 @@ import {
 } from "./store";
 import type { PlotMarkView, PlotView, Region } from "./types";
 import type { Placed } from "./store";
+import { Icon } from "./icons";
 
 type Style = NonNullable<Series["style"]>;
 
@@ -795,15 +796,15 @@ export function PlotBody(props: { r: Region }) {
       {/* zoom: shown on hover, never printed */}
       <div class="plot-tools" onPointerDown={(e) => e.stopPropagation()} onDblClick={(e) => e.stopPropagation()}>
         <button title="Zoom in (⌥ scroll)" aria-label="Zoom in" onClick={() => zoomBy(0.5)}>
-          ＋
+          <Icon name="plus" size={14} />
         </button>
         <button title="Zoom out" aria-label="Zoom out" onClick={() => zoomBy(2)}>
-          −
+          <Icon name="minus" size={14} />
         </button>
         <Show when={zoomed()}>
           <div class="plot-tools-extra">
             <button title="Back to the whole plot" aria-label="Back to the whole plot" onClick={() => setZoomed(null)}>
-              ⤢
+              <Icon name="expand" size={14} />
             </button>
             <button title="Keep this view as the axis limits" aria-label="Keep this view" onClick={keepView}>
               Keep

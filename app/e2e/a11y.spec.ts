@@ -3,6 +3,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { audit } from "./axe";
 import { classicMath } from "./prefs";
+import { showView } from "./view";
 
 const blankButton = (page: Page) => page.getByRole("button", { name: /Blank document/ });
 
@@ -35,9 +36,9 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(page.locator(".gallery-tile math").first()).toBeVisible();
       await audit(page, "structures gallery");
       await page.keyboard.press("Escape");
-      await page.getByRole("button", { name: /^Zoom/ }).click();
+      await page.getByRole("button", { name: /^View and zoom/ }).click();
       await expect(page.getByRole("menu")).toBeVisible();
-      await audit(page, "zoom menu");
+      await audit(page, "view menu");
     });
 
     test("a document with math, text, a table and a plot, on the canvas and in pages", async ({ page }) => {
@@ -49,7 +50,7 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(page.locator(".region.plot2d").first()).toBeVisible();
       await expect(page.locator(".region.math .res").first()).toBeVisible();
       await audit(page, "beam, pages");
-      await page.getByRole("button", { name: "Canvas" }).click();
+      await showView(page, "Canvas");
       await audit(page, "beam, canvas");
       await page.locator(".region.math").first().click({ button: "right" });
       await expect(page.getByRole("menu")).toBeVisible();
@@ -121,8 +122,8 @@ test.describe("keyboard", () => {
   });
 
   test("Tab stays inside a dialog and Esc gives focus back", async ({ page }) => {
-    await page.getByRole("button", { name: /^Zoom/ }).focus();
-    const zoom = page.getByRole("button", { name: /^Zoom/ });
+    await page.getByRole("button", { name: /^View and zoom/ }).focus();
+    const zoom = page.getByRole("button", { name: /^View and zoom/ });
     await page.keyboard.press("ControlOrMeta+,");
     const dialog = page.getByRole("dialog", { name: "Settings" });
     await expect(dialog).toBeVisible();
@@ -135,10 +136,11 @@ test.describe("keyboard", () => {
   });
 
   test("menus open from the keyboard, move with the arrows and close with Esc", async ({ page }) => {
-    const zoom = page.getByRole("button", { name: /^Zoom/ });
+    const zoom = page.getByRole("button", { name: /^View and zoom/ });
     await zoom.focus();
     await page.keyboard.press("Enter");
-    const items = page.getByRole("menu").getByRole("menuitemcheckbox");
+    // Canvas, then Pages
+    const items = page.getByRole("menu").getByRole("menuitemradio");
     await expect(items.first()).toBeFocused();
     await page.keyboard.press("ArrowDown");
     await expect(items.nth(1)).toBeFocused();
