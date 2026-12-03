@@ -2,6 +2,7 @@
 // error it counts and no error on an empty line (#151), and Settings ▸ Theme in a browser (#150).
 import { expect, type Page, test } from "@playwright/test";
 import { classicMath } from "./prefs";
+import { showView, viewButton } from "./view";
 
 async function blank(page: Page) {
   await page.goto("/");
@@ -102,8 +103,45 @@ test("Ctrl+Shift+M, T, I and P insert math, text and an image, and switch the vi
   const chooser = page.waitForEvent("filechooser");
   await page.keyboard.press("ControlOrMeta+Shift+i");
   await chooser;
-  const pages = page.getByRole("button", { name: "Pages", exact: true });
-  const before = await pages.getAttribute("aria-pressed");
+  // the view menu's button names the view showing
+  const view = viewButton(page);
+  const before = await view.getAttribute("aria-label");
   await page.keyboard.press("ControlOrMeta+Shift+p");
-  await expect(pages).not.toHaveAttribute("aria-pressed", before ?? "");
+  await expect(view).not.toHaveAttribute("aria-label", before ?? "");
+});
+
+// one family of drawn icons, and a ▾ on the buttons that open a menu (#158)
+test("the toolbar's buttons draw line icons, and only the menu buttons show a ▾", async ({ page }) => {
+  await blank(page);
+  const tools = page.getByRole("toolbar", { name: "Insert" });
+  for (const name of ["Math", "Text", "Insert"]) {
+    const button = tools.getByRole("button", { name, exact: true });
+    await expect(button.locator("svg").first()).toBeVisible();
+    // no characters but the label: the icon is drawn, not a font's glyph
+    await expect(button).toHaveText(name);
+    await expect(button.locator(".chevron")).toHaveCount(name === "Insert" ? 1 : 0);
+  }
+  await expect(viewButton(page).locator(".chevron")).toHaveCount(1);
+});
+
+test("the view menu picks the free canvas or pages, with Page Guides on the canvas", async ({ page }) => {
+  await blank(page);
+  await expect(page.getByRole("button", { name: "Canvas", exact: true })).toHaveCount(0);
+  await showView(page, "Canvas");
+  await expect(viewButton(page)).toHaveAccessibleName("View and zoom, canvas, 100%");
+  await viewButton(page).click();
+  const canvas = page.getByRole("menuitemradio", { name: "Canvas", exact: true });
+  await expect(canvas).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("menuitemcheckbox", { name: "Page Guides" })).toBeVisible();
+  await page.getByRole("menuitemradio", { name: /^Pages/ }).click();
+  await expect(page.locator(".viewport.page-view")).toBeVisible();
+  await expect(viewButton(page)).toHaveAccessibleName("View and zoom, pages, 100%");
+  await viewButton(page).click();
+  const pages = page.getByRole("menuitemradio", { name: /^Pages/ });
+  await expect(pages).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("menuitemcheckbox", { name: "Page Guides" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  // ⇧⌘P still switches back
+  await page.keyboard.press("Meta+Shift+p");
+  await expect(viewButton(page)).toHaveAccessibleName("View and zoom, canvas, 100%");
 });

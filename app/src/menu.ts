@@ -6,6 +6,8 @@ export interface MenuItem {
   shortcut?: string;
   disabled?: boolean;
   checked?: boolean;
+  /** With `checked`: one of a set of which one is picked (Canvas or Pages), read as a radio item. */
+  radio?: boolean;
   /**
    * A row of round colour dots in place of a label (section colours): one stop for ↑/↓,
    * ←/→ move across the dots. `label` names the group.

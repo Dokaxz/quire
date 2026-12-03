@@ -1,5 +1,6 @@
 // UI polish (#156): the unit's hover cue, pages wider than the window, the console staying quiet.
 import { expect, test } from "@playwright/test";
+import { showView } from "./view";
 
 test("a result's unit says it can be clicked", async ({ page }) => {
   await page.goto("/");
@@ -19,7 +20,7 @@ test("pages wider than the window get a scrollbar that drags the clipped edge in
   await page.setViewportSize({ width: 1700, height: 700 });
   await page.goto("/");
   await page.getByRole("button", { name: /Calculation report/ }).click();
-  await page.getByRole("button", { name: "Pages" }).click();
+  await showView(page, "Pages");
   const sheet = page.locator(".sheet").first();
   const view = page.locator(".viewport");
   const bar = page.getByRole("scrollbar", { name: "Scroll the page sideways" });

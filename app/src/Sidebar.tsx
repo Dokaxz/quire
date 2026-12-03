@@ -4,6 +4,7 @@ import { createEffect, createMemo, createSignal, For, Match, on, onCleanup, Show
 import { Portal } from "solid-js/web";
 import { announce } from "./a11y";
 import { api, confirmDiscard, DOC_EXT, isMac, pickNewNotebookPath, pickNotebookFolder } from "./api";
+import { Chevron } from "./icons";
 import { DocumentOutline } from "./Outline";
 import { closeMenu, type MenuItems, setMenu } from "./menu";
 import {
@@ -991,9 +992,7 @@ export function Sidebar(props: { collapsed?: boolean }) {
                 </svg>
               </span>
               <span class="nb-book-name">{book().name}</span>
-              <svg class="chevron" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true">
-                <path d="M1.5 3l2.5 2.5L6.5 3" fill="none" stroke="currentColor" stroke-width="1.2" />
-              </svg>
+              <Chevron />
             </button>
             <div class="nb-search">
               <svg
