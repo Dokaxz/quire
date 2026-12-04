@@ -541,6 +541,78 @@ fn documents_without_a_typography_keep_arial_at_10_pt() -> TestResult {
 }
 
 #[test]
+fn bundled_faces_become_word_fonts_and_system_fonts_pass_through() -> TestResult {
+    for (font, word, line) in [
+        ("Quire Sans", "Calibri", "256"),
+        ("Quire Text", "Cambria", "266"),
+        ("Arial", "Arial", "266"),
+        ("Times New Roman", "Times New Roman", "266"),
+    ] {
+        let doc = small_document(serde_json::json!({ "typography": 2, "body": { "font": font } }));
+        let files = unpack(&crate::export_docx(&doc, &DocxOptions::default(), None)?)?;
+        let styles = text(&files, "word/styles.xml")?;
+        assert!(
+            styles.contains(&format!(
+                "<w:rFonts w:ascii=\"{word}\" w:hAnsi=\"{word}\" w:eastAsia=\"{word}\" w:cs=\"{word}\"/>"
+            )),
+            "{font}: {styles}"
+        );
+        assert!(styles.contains(&format!("w:line=\"{line}\"")), "{font}: {styles}");
+        assert!(!styles.contains("Quire Sans") && !styles.contains("Quire Text"), "{font}: {styles}");
+        // math stays in Cambria Math beside any of them
+        assert!(text(&files, "word/document.xml")?.contains("<w:rFonts w:ascii=\"Cambria Math\""));
+    }
+    // a region's own font and a span's in the text are mapped alike
+    let doc = serde_json::json!({
+        "format": "quire/1",
+        "styles": { "typography": 2 },
+        "regions": [
+            {"id": "a", "kind": "text", "text": "Plain", "style": { "font": "Quire Sans" }, "at": [0, 0]},
+            {"id": "b", "kind": "text", "text": "[Span]{font=\"Quire Sans\"} and [own]{font=Verdana}", "at": [0, 40]}
+        ]
+    });
+    let files = unpack(&crate::export_docx(&doc, &DocxOptions::default(), None)?)?;
+    let body = text(&files, "word/document.xml")?;
+    assert!(!body.contains("Quire Sans"), "{body}");
+    assert!(body.contains("w:ascii=\"Calibri\""), "{body}");
+    assert!(body.contains("w:ascii=\"Verdana\""), "{body}");
+    Ok(())
+}
+
+/// The fonts the text format bar sets: a word as a span, a paragraph by its attribute. Each run
+/// carries its font, mapped to Word's; the runs around it keep the document's.
+#[test]
+fn fonts_from_the_format_bar_come_out_on_their_runs() -> TestResult {
+    let doc = serde_json::json!({
+        "format": "quire/1",
+        "styles": { "typography": 2 },
+        "regions": [
+            {"id": "a", "kind": "text", "at": [0, 0],
+             "text": "The [beam]{font=\"Quire Sans\"} carries [a load]{font=\"Arial\"}\n\n{font=\"Quire Sans\"}\nWhole paragraph"}
+        ]
+    });
+    let files = unpack(&crate::export_docx(&doc, &DocxOptions::default(), None)?)?;
+    let body = text(&files, "word/document.xml")?;
+    let xml = Xml::parse(body)?;
+    // the font on the run that holds `words`, if it has one of its own
+    let font_of = |words: &str| -> Option<String> {
+        let run = xml
+            .descendants()
+            .filter(|n| is(n, W, "r"))
+            .find(|r| r.descendants().any(|t| is(&t, W, "t") && t.text() == Some(words)))?;
+        let fonts = run.descendants().find(|n| is(n, W, "rFonts"))?;
+        attr(&fonts, "ascii").map(str::to_string)
+    };
+    assert_eq!(font_of("beam").as_deref(), Some("Calibri"), "{body}");
+    assert_eq!(font_of("a load").as_deref(), Some("Arial"), "{body}");
+    assert_eq!(font_of("Whole paragraph").as_deref(), Some("Calibri"), "{body}");
+    // the words around the span are in the document's font, set in styles.xml
+    assert_eq!(font_of("The "), None, "{body}");
+    assert!(!body.contains("Quire Sans"), "{body}");
+    Ok(())
+}
+
+#[test]
 fn a_note_goes_on_the_side_of_its_formula_that_the_document_says() -> TestResult {
     // (side, whether the note comes first, whether it shares the formula's paragraph)
     for (side, first, same) in [

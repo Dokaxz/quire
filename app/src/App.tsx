@@ -34,6 +34,7 @@ import { Canvas, clientToDoc, focusCanvas, reveal, zoomCenter, zoomToFit } from 
 import { describeRegion } from "./describe";
 import { type DocxOptions, docxOptions, downloadDocx } from "./docx";
 import { measureAll } from "./Region";
+import { docFontStack, mathFontStack } from "./typography";
 import { CompletionPopup } from "./Completion";
 import { undoInMath } from "./MathEditor";
 import { ContextMenu } from "./ContextMenu";
@@ -367,6 +368,14 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Wait until evaluation, images, fonts and pagination have settled. */
 async function settle() {
+  // the document's own faces, in every style, before anything is measured: a face only starts
+  // loading once something on the page uses it, which may be after the first frame
+  const faces = [docFontStack(state.doc), mathFontStack(state.doc)].filter((f): f is string => !!f);
+  await Promise.all(
+    faces.flatMap((f) =>
+      ["", "italic ", "bold ", "italic bold "].map((s) => document.fonts.load(`${s}12px ${f}`).catch(() => [])),
+    ),
+  );
   await document.fonts.ready;
   for (let i = 0; i < 100 && (liveReport.pending() || loadingAssets.size > 0); i++) await sleep(50);
   // pagination reacts to measured heights and to where tall regions may be split: measure every

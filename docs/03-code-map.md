@@ -143,7 +143,7 @@ SolidJS with fine-grained signals and stores, plain CSS, no component library. F
 | `MathInPlace.tsx`, `mathDraw.ts` | Math edited in the typeset formula itself (#165, Settings ▸ Editing ▸ Math editor): the tree drawn as the stored formula is drawn, each part tagged for the caret; the caret, selection, clicks and the hidden field that takes the keyboard. |
 | `MathInText.tsx`, `inlineMath.ts` | Inline math in text edited in place (#165 phase 3b): the ProseMirror node view that draws a formula as the text draws it and holds `MathInPlace` while the text's selection is on it; the boundary between the text and its formulas (← → in and out, Backspace across, Esc, Enter), and every formula key as a step of the text's own undo history. `inlineSim.ts` runs the same functions without a screen, for the tests. |
 | `mathPlace.ts` | Where the caret is in a formula edited in place, in words, and what a key deleted, for the screen reader's live region ("in the denominator of a over b", "in the else branch"). |
-| `typography.ts` | The document's built-in typography (`styles.typography`): whether it is typeset, and the text and math sizes where its styles say nothing. `Canvas.tsx` marks the scene `.typeset`, and the `typeset documents` block of `styles.css` does the rest. |
+| `typography.ts` | The document's built-in typography (`styles.typography`): whether it is typeset, and the text and math sizes where its styles say nothing; the font presets (Serif, Sans, Custom…) and the font stacks `Canvas.tsx` sets on the scene (`--doc-font`, `--math-font`, `--plot-font`). `FontPicker` (Inspector.tsx) picks one in Document Settings and Settings ▸ New documents. `Canvas.tsx` marks the scene `.typeset`, and the `typeset documents` block of `styles.css` does the rest. |
 | `trace.ts`, `xref.ts`, `checks.ts`, `labels.ts` | Where a variable comes from; cross-references; pass/fail checks; caption words per language. |
 | `nav.ts`, `find.ts` | Keyboard movement between regions; find and replace. |
 
@@ -195,7 +195,7 @@ SolidJS with fine-grained signals and stores, plain CSS, no component library. F
 | `docs/` | This documentation; see [README.md](README.md). |
 | `schema/quire-1.schema.json` | JSON Schema for `document.json`. |
 | `tools/build-math-font.py` | Builds `app/src/fonts/QuireMath.woff` from STIX Two Math. |
-| `tools/build-text-font.py` | Builds `app/src/fonts/QuireText-*.woff` (Regular, Italic, Bold, Bold Italic) from STIX Two Text, the text face of typeset documents. Both fonts are under the SIL Open Font License (`app/src/fonts/OFL.txt`). |
+| `tools/build-text-font.py` | Builds `app/src/fonts/QuireText-*.woff` (Regular, Italic, Bold, Bold Italic) from STIX Two Text, the text face of typeset documents, and with `--sans` `QuireSans-*.woff` from Source Sans 3, the Sans preset (sources and versions in the script). All the bundled fonts are under the SIL Open Font License (`app/src/fonts/OFL.txt`). |
 | `app/e2e/` | Playwright tests. |
 | `app/screenshots/` | Playwright script (`npm --prefix app run screenshots`) that captures `docs/images/`. |
 | `.github/workflows/ci.yml` | Tests on every push and pull request. |

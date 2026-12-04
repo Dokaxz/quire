@@ -25,6 +25,16 @@
     "written": "{font=\"Times New Roman\"}\nSerif"
   },
   {
+    "djot": "One [word]{font=\"Quire Sans\"} and [*more*]{color=\"#c00\" size=9 font=\"Arial\"}",
+    "html": "<div data-djot=\"One [word]{font=&quot;Quire Sans&quot;} and [*more*]{color=&quot;#c00&quot; size=9 font=&quot;Arial&quot;}\"><p>One <span font=\"Quire Sans\">word</span> and <span color=\"#c00\" size=\"9\" font=\"Arial\"><strong>more</strong></span></p></div>\n",
+    "written": "One [word]{font=\"Quire Sans\"} and [*more*]{color=\"#c00\" size=9 font=\"Arial\"}"
+  },
+  {
+    "djot": "{font=\"Quire Sans\"}\nA [word]{font=\"Times New Roman\"} in sans",
+    "html": "<div data-djot=\"{font=&quot;Quire Sans&quot;}\nA [word]{font=&quot;Times New Roman&quot;} in sans\"><p font=\"Quire Sans\">A <span font=\"Times New Roman\">word</span> in sans</p></div>\n",
+    "written": "{font=\"Quire Sans\"}\nA [word]{font=\"Times New Roman\"} in sans"
+  },
+  {
     "djot": "{.title}\n# Report",
     "html": "<div data-djot=\"{.title}\n# Report\"><section class=\"title\" id=\"Report\">\n<h1>Report</h1>\n</section></div>\n",
     "written": "{.title}\n# Report"

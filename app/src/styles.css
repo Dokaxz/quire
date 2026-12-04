@@ -36,6 +36,36 @@
   font-display: block;
 }
 
+/* Source Sans 3 (tools/build-text-font.py --sans): the Sans preset's text (typography.ts), beside
+   Quire Math, whose x-height it shares within 3 %. Loaded only by documents that use it. */
+@font-face {
+  font-family: "Quire Sans";
+  src: url("./fonts/QuireSans-Regular.woff") format("woff");
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Quire Sans";
+  src: url("./fonts/QuireSans-Italic.woff") format("woff");
+  font-style: italic;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Quire Sans";
+  src: url("./fonts/QuireSans-Bold.woff") format("woff");
+  font-weight: 600 700;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Quire Sans";
+  src: url("./fonts/QuireSans-BoldItalic.woff") format("woff");
+  font-weight: 600 700;
+  font-style: italic;
+  font-display: block;
+}
+
 :root {
   --accent: #2f6fdf;
   --accent-soft: rgba(47, 111, 223, 0.12);
@@ -1759,6 +1789,43 @@ ms.str {
   min-width: 26px;
 }
 
+/* the Font menu (FormatBar.tsx `FontMenu`): the button and each choice drawn in its face */
+.fb-font {
+  display: inline-block;
+  min-width: 34px;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  font-size: 13.5px;
+}
+
+.fb-font-pop .fb-item {
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.fb-font-custom {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 4px 4px 2px;
+}
+
+.fb-font-custom input {
+  width: 160px;
+  height: 24px;
+  padding: 0 7px;
+  border: 1px solid var(--chrome-border);
+  border-radius: 5px;
+  background: var(--field);
+  color: var(--field-ink);
+  font-size: 13px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 .fb-dropdown {
   position: relative;
 }
@@ -2065,7 +2132,8 @@ ms.str {
    STIX Two Math, so their x-heights match at one size (--doc-size, the body size), and a heading
    scale. Documents without it keep the rules above, which set their look. */
 .typeset {
-  /* what the text face lacks (≤, ≈, →) from the math face, drawn with it */
+  /* what the text face lacks (≤, ≈, →) from the math face, drawn with it. A document that
+     chooses its face sets --doc-font (and --math-font) on the scene itself (Canvas.tsx). */
   --doc-font: "Quire Text", "Quire Math", "STIX Two Text", Georgia, serif;
 }
 
@@ -3865,10 +3933,8 @@ ms.str {
 /* 2D plots: drawn on the page, so ink colours stay those of paper in either theme */
 .plot {
   position: relative;
-  font:
-    11px -apple-system,
-    system-ui,
-    sans-serif;
+  /* the document's face when it chooses one (typography.ts `plotFontStack`) */
+  font: 11px var(--plot-font, -apple-system, system-ui, sans-serif);
   color: #3d3d3a;
 }
 

@@ -1,7 +1,7 @@
 // Inspector: properties of the selected region, the document and its pages.
 import { NOTE_SIDES, type NoteSide, noteSide, setNotePosition } from "./notePosition";
 import { activeCell, colName, type Column, columnsOf, isSheet } from "./TableEditor";
-import { createComputed, createSignal, For, type JSX, Match, Show, Switch, onCleanup } from "solid-js";
+import { createComputed, createSignal, For, type JSX, Match, on, Show, Switch, onCleanup } from "solid-js";
 import { arrowFocus } from "./a11y";
 import { pickAsset, setDocumentDisplay, setResultDisplay } from "./actions";
 import { displayLabel, documentDisplay, ownDisplay, RESULT_DISPLAYS, type ResultDisplay } from "./resultDisplay";
@@ -30,7 +30,17 @@ import { DEFAULT_SIZE, PlotFields } from "./Plot";
 import { DEFAULT_SIZE_3D, Plot3DFields } from "./Plot3D";
 import { defaultLabel } from "./labels";
 import type { Doc, Region } from "./types";
-import { bodySize } from "./typography";
+import {
+  bodySize,
+  defaultBodySize,
+  type FontPreset,
+  PRESETS,
+  type PresetInfo,
+  presetOf,
+  SERIF_FONT,
+  typeset,
+  withTextStyle,
+} from "./typography";
 
 type Tab = "region" | "document" | "page";
 const [tab, setTab] = createSignal<Tab>("region");
@@ -112,6 +122,65 @@ export function Select<T extends string>(props: { value: T; options: [T, string]
     <select class="insp-input" value={props.value} onChange={(e) => props.onChange(e.currentTarget.value as T)}>
       <For each={props.options}>{([v, label]) => <option value={v}>{label}</option>}</For>
     </select>
+  );
+}
+
+/**
+ * The document's typeface (typography.ts `PRESETS`): the bundled pairings, each option drawn in
+ * its own face, or Custom…, a family typed by name. `value` is what `styles.body.font` holds (or
+ * the new-document preference): empty for the default face. `plain` names the default when it
+ * isn't the serif (documents of the first typography use the system's sans-serif).
+ */
+export function FontPicker(props: { value: string | undefined; onChange: (font: string) => void; plain?: string }) {
+  // Custom… shows the family field before anything is typed in it
+  const [customOpen, setCustomOpen] = createSignal(presetOf(props.value) === "custom");
+  createComputed(
+    on(
+      () => props.value,
+      (v) => setCustomOpen(presetOf(v) === "custom"),
+      { defer: true },
+    ),
+  );
+  const preset = (): FontPreset => (customOpen() ? "custom" : presetOf(props.value));
+  const label = (p: PresetInfo) => (p.id === "serif" && props.plain ? props.plain : p.label);
+  const sample = (p: PresetInfo) =>
+    p.id === "serif" ? (props.plain ? undefined : `"${SERIF_FONT}"`) : p.font && `"${p.font}"`;
+  return (
+    <>
+      <Field label="Font">
+        <select
+          class="insp-input"
+          value={preset()}
+          onChange={(e) => {
+            const id = e.currentTarget.value as FontPreset;
+            if (id === "custom") return setCustomOpen(true);
+            setCustomOpen(false);
+            props.onChange(PRESETS.find((p) => p.id === id)?.font ?? "");
+          }}
+        >
+          <For each={PRESETS}>
+            {(p) => (
+              <option value={p.id} selected={p.id === preset()} style={{ "font-family": sample(p) }}>
+                {label(p)}
+              </option>
+            )}
+          </For>
+        </select>
+      </Field>
+      <Show when={preset() === "custom"}>
+        <Field label="Font family">
+          <Text
+            value={presetOf(props.value) === "custom" ? props.value : ""}
+            placeholder="Arial"
+            onCommit={(v) => {
+              if (!v) setCustomOpen(false);
+              props.onChange(v);
+            }}
+          />
+        </Field>
+        <p class="insp-hint">Uses the font installed on each reader's device; where it is missing, Quire Text.</p>
+      </Show>
+    </>
   );
 }
 
@@ -685,6 +754,12 @@ function setPath(d: Doc, path: string[], value: unknown) {
 
 const set = (path: string[]) => (value: unknown) => updateDoc((d) => setPath(d, path, value));
 
+/** The document's styles replaced, the key left out when nothing is left in them. */
+function setStyles(d: Doc, styles: Doc["styles"]) {
+  if (styles) d.styles = styles;
+  else delete d.styles;
+}
+
 function DocumentTab() {
   const meta = () => state.doc.meta ?? {};
   const display = () => (state.doc.settings as { display?: Record<string, unknown> } | undefined)?.display ?? {};
@@ -716,6 +791,23 @@ function DocumentTab() {
         </Field>
         <Field label="Language" hint="Dates, decimal separators, numbering words">
           <Select value={(meta().lang as string) ?? "en-US"} options={LANGS} onChange={set(["meta", "lang"])} />
+        </Field>
+      </Section>
+      <Section title="Typography">
+        <FontPicker
+          value={state.doc.styles?.body?.font}
+          plain={typeset(state.doc) ? undefined : "Default (system sans-serif)"}
+          onChange={(font) => updateDoc((d) => setStyles(d, withTextStyle(d.styles, "body", "font", font)))}
+        />
+        <Field label="Size (pt)">
+          <Num
+            value={state.doc.styles?.body?.size}
+            placeholder={String(defaultBodySize(state.doc))}
+            step={0.5}
+            onCommit={(v) =>
+              updateDoc((d) => setStyles(d, withTextStyle(d.styles, "body", "size", v && v > 0 ? v : undefined)))
+            }
+          />
         </Field>
       </Section>
       <Section title="Results">

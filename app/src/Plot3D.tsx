@@ -8,6 +8,7 @@ import { announce } from "./a11y";
 import { focusCanvas } from "./Canvas";
 import { Field, Select, Text } from "./Inspector";
 import { prettyValue } from "./math";
+import { plotFontStack } from "./typography";
 import { functionToPlot, guessRange, SERIES_COLORS, SMATH_COLORS } from "./Plot";
 import {
   bounds,
@@ -133,6 +134,7 @@ export function Plot3DBody(props: { r: Region; selected: boolean }) {
     onCleanup(() => clearTimeout(soon));
   });
 
+  const labelFont = () => plotFontStack(state.doc);
   const draw = () => {
     const v = view();
     const [w, h] = size();
@@ -277,7 +279,7 @@ export function Plot3DBody(props: { r: Region; selected: boolean }) {
         return [sx + ((sx - w / 2) / len) * by[0], sy + ((sy - h / 2) / len) * by[1]];
       };
       const [lo, hi] = [box[0][a], box[1][a]];
-      g.font = "10px -apple-system, system-ui, sans-serif";
+      g.font = `10px ${labelFont()}`;
       for (const t of ticks3(lo, hi, 4)) {
         const p: Vec3 = [...best.p0];
         p[a] = ((t - lo) / (hi - lo)) * 2 - 1;
@@ -296,7 +298,7 @@ export function Plot3DBody(props: { r: Region; selected: boolean }) {
         text: (given[names[a]]?.label || names[a]) + (units[a] ? ` (${prettyValue(units[a])})` : ""),
       });
     }
-    g.font = "italic 11px -apple-system, system-ui, sans-serif";
+    g.font = `italic 11px ${labelFont()}`;
     for (const m of mids) {
       // out from the axis in steps until the title is clear of every number and earlier title
       let lab = boxOf(m.text, m.mx + m.dx * 30, m.my + m.dy * 26 + 4);
@@ -308,9 +310,9 @@ export function Plot3DBody(props: { r: Region; selected: boolean }) {
     const shownTicks: Lab[] = [];
     for (const t of tickLabs)
       if (!titleLabs.some((l) => touch(t, l)) && !shownTicks.some((o) => touch(t, o, 1))) shownTicks.push(t);
-    g.font = "10px -apple-system, system-ui, sans-serif";
+    g.font = `10px ${labelFont()}`;
     for (const t of shownTicks) g.fillText(t.text, t.x, t.y);
-    g.font = "italic 11px -apple-system, system-ui, sans-serif";
+    g.font = `italic 11px ${labelFont()}`;
     for (const t of titleLabs) g.fillText(t.text, t.x, t.y);
     const rec = (kind: string, l: Lab) =>
       [kind, l.text, ...[l.x0, l.y0, l.x1, l.y1].map((n) => n.toFixed(1))].join("|");
@@ -325,6 +327,13 @@ export function Plot3DBody(props: { r: Region; selected: boolean }) {
     prepared();
     cam();
     size();
+    // labels in the document's face: drawn again once a face not yet loaded is in
+    const font = labelFont();
+    if (typeof document !== "undefined" && document.fonts && !document.fonts.check(`10px ${font}`))
+      void document.fonts.load(`10px ${font}`).then(
+        () => draw(),
+        () => {},
+      );
     if (state.printing) {
       cancelAnimationFrame(frame);
       frame = 0;

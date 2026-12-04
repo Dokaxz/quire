@@ -110,7 +110,7 @@ fn apply_attrs(r: &mut RPr, attrs: &Attributes) {
         r.size = Some(super::xml::half_points(s));
     }
     if let Some(f) = pair(attrs, "font").filter(|f| !f.contains('"')) {
-        r.font = Some(f);
+        r.font = Some(super::word_font(&f).to_string());
     }
 }
 
