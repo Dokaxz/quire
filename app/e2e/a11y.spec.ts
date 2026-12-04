@@ -245,6 +245,10 @@ test.describe("keyboard", () => {
     await page.keyboard.press("ControlOrMeta+Alt+p");
     const plot = page.locator(".region.plot2d");
     await expect(plot).toHaveClass(/\bselected\b/);
+    // its popover has the keyboard until Escape
+    await expect(page.getByRole("dialog", { name: "Plot" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Plot" })).toHaveCount(0);
     const width = async () => (await plot.boundingBox())!.width;
     const before = await width();
     await page.keyboard.press("Meta+ArrowRight");
@@ -277,6 +281,7 @@ test.describe("keyboard", () => {
     const reset = plot.getByRole("button", { name: "Back to the standard view" });
     const status = page.getByRole("status");
     await expect(plot).toHaveClass(/\bselected\b/);
+    await page.keyboard.press("Escape");
     // from the page (an empty spot below the plot), Tab selects the plot and Enter gives it the
     // keyboard; a click on the menu leaves focus on the Insert button where WebKit focuses
     // clicked buttons (Linux), so the page is clicked first

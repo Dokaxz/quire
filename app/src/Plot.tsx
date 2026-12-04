@@ -6,6 +6,7 @@ import { prettyValue } from "./math";
 import { advance, equalSpans, fmt, markerDiameter, markerPath, ticks } from "./plotGeometry";
 import { Check, Field, Num, Select, Text } from "./Inspector";
 import { closePopover, openPopover } from "./Popover";
+import { openPlotPopover } from "./plotPopoverState";
 import { insertPlot3d } from "./Plot3D";
 import {
   contentBottom,
@@ -483,7 +484,7 @@ export function PlotBody(props: { r: Region }) {
           window.addEventListener("pointerup", up);
         }}
         onDblClick={(e) => {
-          // empty space: the nearest curve if one is close, else the whole plot
+          // empty space: the nearest curve if one is close, else the plot's popover
           const box = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
           const L = layout();
           const px = ((e.clientX - box.left) / box.width) * L.w;
@@ -499,7 +500,10 @@ export function PlotBody(props: { r: Region }) {
           }
           const near = best as [number, number] | null;
           if (near && near[0] < 18) editSeries(e, r().id, near[1]);
-          else editWholePlot(e, r().id);
+          else {
+            e.stopPropagation();
+            editPlot(r().id);
+          }
         }}
       >
         {/* grid and axes */}
@@ -923,7 +927,9 @@ export function insertPlot() {
   const at: [number, number] = selected
     ? [selected.x, snap(selected.y + (heights[selected.region.id] ?? 20) + LINE)]
     : (state.caret ?? [36, snap(contentBottom() + LINE)]);
-  insertRegion({ kind: "plot2d", at, size: [...DEFAULT_SIZE], series, grid: true });
+  const id = insertRegion({ kind: "plot2d", at, size: [...DEFAULT_SIZE], series, grid: true });
+  openPlotPopover(id);
+  return id;
 }
 
 // ---------------------------------------------------------------------------
@@ -948,14 +954,14 @@ function setSeries(id: string, i: number, patch: Partial<Series>) {
   });
 }
 
-function removeSeries(id: string, i: number) {
+export function removeSeries(id: string, i: number) {
   updateRegion(id, (d) => {
     d.series = seriesOf(d).filter((_, k) => k !== i);
   });
 }
 
 /** A new series over the same range as the first function, ready to type in. */
-function addSeries(id: string): number {
+export function addSeries(id: string): number {
   let index = 0;
   updateRegion(id, (d) => {
     const list = seriesOf(d);
@@ -991,7 +997,8 @@ function setAxis(id: string, a: "x" | "y", patch: Partial<AxisSpec>) {
 const viewOf = (id: string) => state.views[id]?.plot as PlotView | undefined;
 
 /** One series: what is plotted, over what, and how it looks. */
-export function SeriesEditor(props: { id: string; i: number; title?: boolean }) {
+/** `compact`: the expression with its variable and range, for the popover; the Inspector has the rest. */
+export function SeriesEditor(props: { id: string; i: number; title?: boolean; compact?: boolean }) {
   const s = () => seriesOf(regionOf(props.id) ?? ({} as Region))[props.i] ?? { y: "" };
   const set = (patch: Partial<Series>) => setSeries(props.id, props.i, patch);
   const colour = () => s().style?.color ?? SERIES_COLORS[props.i % SERIES_COLORS.length];
@@ -1027,40 +1034,42 @@ export function SeriesEditor(props: { id: string; i: number; title?: boolean }) 
           <Text value={s().range} mono placeholder={t("plot.data")} onCommit={(v) => set({ range: v || undefined })} />
         </Field>
       </div>
-      <div class="insp-row">
-        <Field label={t("plot.label")}>
-          <Text
-            value={s().label}
-            placeholder={s().y || t("plot.seriesPlaceholder")}
-            onCommit={(v) => set({ label: v || undefined })}
+      <Show when={!props.compact}>
+        <div class="insp-row">
+          <Field label={t("plot.label")}>
+            <Text
+              value={s().label}
+              placeholder={s().y || t("plot.seriesPlaceholder")}
+              onCommit={(v) => set({ label: v || undefined })}
+            />
+          </Field>
+          <Field label={t("plot.colour")}>
+            <input
+              class="insp-color"
+              type="color"
+              value={colour()}
+              onChange={(e) => set({ style: { ...s().style, color: e.currentTarget.value } })}
+            />
+          </Field>
+        </div>
+        <Field label={t("plot.drawAs")}>
+          <Select<string>
+            value={`${s().style?.draw ?? (s().range ? "line" : "line+points")}${s().style?.dash ? `:${s().style!.dash}` : ""}`}
+            options={[
+              ["line", t("plot.line")],
+              ["line:dashed", t("plot.dashedLine")],
+              ["line:dotted", t("plot.dottedLine")],
+              ["points", t("plot.points")],
+              ["line+points", t("plot.linePoints")],
+            ]}
+            onChange={(v) => {
+              const [draw, dash] = v.split(":") as [Style["draw"], Style["dash"]];
+              const style = tidy({ ...s().style, draw, dash });
+              set({ style: Object.keys(style).length ? style : undefined });
+            }}
           />
         </Field>
-        <Field label={t("plot.colour")}>
-          <input
-            class="insp-color"
-            type="color"
-            value={colour()}
-            onChange={(e) => set({ style: { ...s().style, color: e.currentTarget.value } })}
-          />
-        </Field>
-      </div>
-      <Field label={t("plot.drawAs")}>
-        <Select<string>
-          value={`${s().style?.draw ?? (s().range ? "line" : "line+points")}${s().style?.dash ? `:${s().style!.dash}` : ""}`}
-          options={[
-            ["line", t("plot.line")],
-            ["line:dashed", t("plot.dashedLine")],
-            ["line:dotted", t("plot.dottedLine")],
-            ["points", t("plot.points")],
-            ["line+points", t("plot.linePoints")],
-          ]}
-          onChange={(v) => {
-            const [draw, dash] = v.split(":") as [Style["draw"], Style["dash"]];
-            const style = tidy({ ...s().style, draw, dash });
-            set({ style: Object.keys(style).length ? style : undefined });
-          }}
-        />
-      </Field>
+      </Show>
       <Show when={viewOf(props.id)?.series[props.i]?.error}>
         <div class="err">{viewOf(props.id)!.series[props.i].error}</div>
       </Show>
@@ -1183,33 +1192,10 @@ export function editSeries(e: MouseEvent, id: string, i: number) {
   ));
 }
 
-/** The whole plot: its series (each opens on a click), a new one, and the options. */
-export function editWholePlot(e: MouseEvent, id: string) {
-  openPopover(e, t("plot.plot"), () => (
-    <>
-      <Index each={seriesOf(regionOf(id) ?? ({} as Region))}>
-        {(s, i) => (
-          <button class="plot-series-link" onClick={(ev) => editSeries(ev, id, i)}>
-            <span
-              class="plot-swatch"
-              style={{ background: s().style?.color ?? SERIES_COLORS[i % SERIES_COLORS.length] }}
-            />
-            {s().label || s().y || t("plot.series", { n: i + 1 })}
-          </button>
-        )}
-      </Index>
-      <button class="btn insp-add" onClick={(ev) => editSeries(ev, id, addSeries(id))}>
-        {t("plot.addSeries")}
-      </button>
-      <OptionsEditor id={id} />
-    </>
-  ));
-}
-
-/** Double-click or Enter on a plot: its series, ready to type in. */
+/** Double-click or Enter on a plot: its series and domain in a popover, ready to type in. */
 export function editPlot(id: string) {
-  setState({ selection: [id], caret: null, inspector: true });
-  setTimeout(() => document.querySelector<HTMLInputElement>(".plot-series input")?.focus(), 30);
+  setState({ selection: [id], caret: null });
+  openPlotPopover(id);
 }
 
 const INLINED = [

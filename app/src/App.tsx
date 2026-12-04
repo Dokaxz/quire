@@ -59,6 +59,7 @@ import type { Doc, RegionView } from "./types";
 import { closeMenu, setMenu } from "./menu";
 import { checks, failing, tableName } from "./checks";
 import { PagePopover } from "./Popover";
+import { PlotPopover } from "./PlotPopover";
 import { type Key, nativeLabels, t } from "./i18n";
 import { editHeaderFooterInView, HeaderFooterToolbar, headerFooterUndo } from "./HeaderFooterBand";
 import { checkForUpdates, UpdateBanner } from "./Updates";
@@ -1330,6 +1331,7 @@ export function App() {
       <ResultPicker />
       <ShareDialog />
       <PagePopover />
+      <PlotPopover />
       <ChoiceList />
       <HeaderFooterToolbar />
       <UpdateBanner beforeRestart={guardUnsaved} />

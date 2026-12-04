@@ -451,6 +451,93 @@ const KIND_TITLES: Record<string, Key> = {
   plot3d: "inspector.kind.plot3d",
 };
 
+/** Whether Position (the raw coordinates and size) is open: kept for the session. */
+const [positionOpen, setPositionOpen] = createSignal(false);
+
+/** The size of a plot, which the Inspector sets as `[w, h]`. */
+const plotSize = (r: Region): [number, number] | undefined =>
+  r.kind === "plot2d" ? (r.size ?? DEFAULT_SIZE) : r.kind === "plot3d" ? (r.size ?? DEFAULT_SIZE_3D) : undefined;
+
+/** X / Y and the width and height, quiet at the bottom: rarely typed, the page is dragged instead. */
+function PositionFields(props: { r: Region }) {
+  const r = () => props.r;
+  const plot = () => plotSize(r());
+  return (
+    <section class="insp-section insp-position">
+      <h3>
+        <button
+          class="insp-disclosure"
+          aria-expanded={positionOpen()}
+          aria-controls="insp-position"
+          onClick={() => setPositionOpen(!positionOpen())}
+        >
+          <span class="insp-chevron" aria-hidden="true">
+            {positionOpen() ? "\u25BE" : "\u25B8"}
+          </span>
+          {t("inspector.position")}
+        </button>
+      </h3>
+      <Show when={positionOpen()}>
+        <div id="insp-position">
+          <div class="insp-row">
+            <Field label="X">
+              <Num value={r().at[0]} onCommit={(v) => updateRegion(r().id, { at: [v ?? 0, r().at[1]] })} />
+            </Field>
+            <Field label="Y">
+              <Num value={r().at[1]} onCommit={(v) => updateRegion(r().id, { at: [r().at[0], v ?? 0] })} />
+            </Field>
+          </div>
+          <Show when={r().kind === "text"}>
+            <Field label={t("inspector.width")} hint={t("inspector.widthTextHint")}>
+              <Num
+                value={r().width}
+                placeholder={t("inspector.auto")}
+                onCommit={(v) => updateRegion(r().id, { width: v })}
+              />
+            </Field>
+          </Show>
+          <Show when={r().kind === "image"}>
+            <div class="insp-row">
+              <Field label={t("inspector.width")}>
+                <Num
+                  value={r().size?.[0]}
+                  onCommit={(v) =>
+                    v &&
+                    updateRegion(r().id, {
+                      size: [v, Math.round((v * (r().size?.[1] ?? 1)) / (r().size?.[0] ?? 1))],
+                    })
+                  }
+                />
+              </Field>
+              <Field label={t("inspector.height")}>
+                <Num
+                  value={r().size?.[1]}
+                  onCommit={(v) => v && updateRegion(r().id, { size: [r().size?.[0] ?? v, v] })}
+                />
+              </Field>
+            </div>
+          </Show>
+          <Show when={r().kind === "area"}>
+            <Field label={t("inspector.height")}>
+              <Num value={r().height} onCommit={(v) => updateRegion(r().id, { height: v })} />
+            </Field>
+          </Show>
+          <Show when={plot()}>
+            <div class="insp-row">
+              <Field label={t("inspector.width")}>
+                <Num value={plot()![0]} onCommit={(v) => v && updateRegion(r().id, { size: [v, plot()![1]] })} />
+              </Field>
+              <Field label={t("inspector.height")}>
+                <Num value={plot()![1]} onCommit={(v) => v && updateRegion(r().id, { size: [plot()![0], v] })} />
+              </Field>
+            </div>
+          </Show>
+        </div>
+      </Show>
+    </section>
+  );
+}
+
 function RegionTab() {
   const selected = () => (state.selection.length === 1 ? layout().byId.get(state.selection[0])?.region : undefined);
   return (
@@ -479,28 +566,8 @@ function RegionTab() {
       {(r) => (
         <>
           <Section title={KIND_TITLES[r().kind] ? t(KIND_TITLES[r().kind]) : r().kind}>
-            <div class="insp-row">
-              <Field label="X">
-                <Num value={r().at[0]} onCommit={(v) => updateRegion(r().id, { at: [v ?? 0, r().at[1]] })} />
-              </Field>
-              <Field label="Y">
-                <Num value={r().at[1]} onCommit={(v) => updateRegion(r().id, { at: [r().at[0], v ?? 0] })} />
-              </Field>
-            </div>
             <Switch>
               <Match when={r().kind === "math"}>
-                <Field label={t("inspector.expression")}>
-                  <Text value={r().expr} mono onCommit={(v) => updateRegion(r().id, { expr: v })} />
-                </Field>
-                <Check
-                  checked={!!r().show}
-                  label={t("inspector.showResult")}
-                  onChange={(on) => updateRegion(r().id, { show: on ? "value" : undefined })}
-                />
-                <Show when={r().show}>
-                  <ResultDisplayField r={r()} />
-                </Show>
-                <DisplayFields r={r()} />
                 <Field label={t("inspector.note")} hint={t("inspector.noteHint")}>
                   <Text value={r().note} name="note" onCommit={(v) => updateRegion(r().id, { note: v || undefined })} />
                 </Field>
@@ -512,6 +579,10 @@ function RegionTab() {
                       onChange={(side) => setNotePosition(r().id, side)}
                     />
                   </Field>
+                </Show>
+                <DisplayFields r={r()} />
+                <Show when={r().show}>
+                  <ResultDisplayField r={r()} />
                 </Show>
                 <Check
                   checked={!!r().disabled}
@@ -536,13 +607,6 @@ function RegionTab() {
                 />
               </Match>
               <Match when={r().kind === "text"}>
-                <Field label={t("inspector.width")} hint={t("inspector.widthTextHint")}>
-                  <Num
-                    value={r().width}
-                    placeholder={t("inspector.auto")}
-                    onCommit={(v) => updateRegion(r().id, { width: v })}
-                  />
-                </Field>
                 <Field label={t("inspector.fontSizePt")}>
                   <Num
                     value={r().style?.size}
@@ -557,27 +621,6 @@ function RegionTab() {
                     }
                   />
                 </Field>
-              </Match>
-              <Match when={r().kind === "image"}>
-                <div class="insp-row">
-                  <Field label={t("inspector.width")}>
-                    <Num
-                      value={r().size?.[0]}
-                      onCommit={(v) =>
-                        v &&
-                        updateRegion(r().id, {
-                          size: [v, Math.round((v * (r().size?.[1] ?? 1)) / (r().size?.[0] ?? 1))],
-                        })
-                      }
-                    />
-                  </Field>
-                  <Field label={t("inspector.height")}>
-                    <Num
-                      value={r().size?.[1]}
-                      onCommit={(v) => v && updateRegion(r().id, { size: [r().size?.[0] ?? v, v] })}
-                    />
-                  </Field>
-                </div>
               </Match>
               <Match when={isSheet(r())}>
                 <Field label={t("inspector.name")} hint={t("inspector.tableNameHint")}>
@@ -598,6 +641,7 @@ function RegionTab() {
                   label={t("inspector.headerColumn")}
                   onChange={(on) => updateRegion(r().id, { header: { ...r().header, column: on } })}
                 />
+                <ColumnFields r={r()} />
                 <div class="insp-row">
                   <Field label={t("inspector.decimals")} hint={t("inspector.decimalsTableHint")}>
                     <Num
@@ -613,7 +657,6 @@ function RegionTab() {
                     />
                   </Field>
                 </div>
-                <ColumnFields r={r()} />
               </Match>
               <Match when={r().kind === "table"}>
                 <Field label={t("inspector.matrixShown")} hint={t("inspector.matrixShownHint")}>
@@ -637,9 +680,6 @@ function RegionTab() {
                     onCommit={(v) => updateRegion(r().id, { title: withLocalized(r().title, v, lang()) })}
                   />
                 </Field>
-                <Field label={t("inspector.height")}>
-                  <Num value={r().height} onCommit={(v) => updateRegion(r().id, { height: v })} />
-                </Field>
                 <Check
                   checked={!!r().collapsed}
                   label={t("inspector.collapsed")}
@@ -647,37 +687,9 @@ function RegionTab() {
                 />
               </Match>
               <Match when={r().kind === "plot2d"}>
-                <div class="insp-row">
-                  <Field label={t("inspector.width")}>
-                    <Num
-                      value={(r().size ?? DEFAULT_SIZE)[0]}
-                      onCommit={(v) => v && updateRegion(r().id, { size: [v, (r().size ?? DEFAULT_SIZE)[1]] })}
-                    />
-                  </Field>
-                  <Field label={t("inspector.height")}>
-                    <Num
-                      value={(r().size ?? DEFAULT_SIZE)[1]}
-                      onCommit={(v) => v && updateRegion(r().id, { size: [(r().size ?? DEFAULT_SIZE)[0], v] })}
-                    />
-                  </Field>
-                </div>
                 <PlotFields r={r()} />
               </Match>
               <Match when={r().kind === "plot3d"}>
-                <div class="insp-row">
-                  <Field label={t("inspector.width")}>
-                    <Num
-                      value={(r().size ?? DEFAULT_SIZE_3D)[0]}
-                      onCommit={(v) => v && updateRegion(r().id, { size: [v, (r().size ?? DEFAULT_SIZE_3D)[1]] })}
-                    />
-                  </Field>
-                  <Field label={t("inspector.height")}>
-                    <Num
-                      value={(r().size ?? DEFAULT_SIZE_3D)[1]}
-                      onCommit={(v) => v && updateRegion(r().id, { size: [(r().size ?? DEFAULT_SIZE_3D)[0], v] })}
-                    />
-                  </Field>
-                </div>
                 <Plot3DFields r={r()} />
               </Match>
               <Match when={r().kind === "toc"}>
@@ -702,6 +714,7 @@ function RegionTab() {
           <Show when={["image", "table", "plot2d", "plot3d"].includes(r().kind)}>
             <CaptionFields r={r()} />
           </Show>
+          <PositionFields r={r()} />
         </>
       )}
     </Show>

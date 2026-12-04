@@ -149,6 +149,9 @@ test("clicking a resize handle without dragging changes nothing, and keeps Redo"
   await page.keyboard.press("ControlOrMeta+Alt+p");
   const plot = page.locator(".region.plot2d");
   await expect(plot).toHaveClass(/\bselected\b/);
+  await expect(page.getByRole("dialog", { name: "Plot" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Plot" })).toHaveCount(0);
   const left = async () => (await plot.boundingBox())!.x;
   const at = await left();
   // a step to undo and redo
@@ -294,7 +297,7 @@ const coloured = (canvas: Locator) =>
     return n;
   });
 
-test("Insert ▸ 3D Plot draws a surface the engine sampled, and the Inspector edits it", async ({ page }) => {
+test("Insert ▸ 3D Plot draws a surface the engine sampled, and its popover edits it", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: /Blank document/ }).click();
   await page.getByRole("button", { name: "Insert" }).click();
@@ -306,11 +309,13 @@ test("Insert ▸ 3D Plot draws a surface the engine sampled, and the Inspector e
   await expect.poll(() => coloured(canvas)).toBeGreaterThan(1000);
   await expect(plot.locator(".err")).toHaveCount(0);
   // a height that cannot be computed anywhere is an error under the plot
+  await page.keyboard.press("Escape");
   await plot.dblclick();
-  const z = page.getByRole("textbox", { name: "z(x, y)" });
+  const z = page.getByRole("dialog", { name: "3D Plot" }).getByRole("textbox", { name: "z(x, y)" });
   await z.fill("x^2 - q");
   await z.press("Enter");
   await expect(plot.locator(".err")).toContainText("q is not defined");
+  await plot.dblclick();
   await z.fill("x^2 - y^2");
   await z.press("Enter");
   await expect(plot.getByRole("img", { name: "3D plot of x^2 - y^2" })).toBeVisible();
