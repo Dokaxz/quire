@@ -74,6 +74,10 @@ function Panel(props: { id: string }) {
       close();
     }
   };
+  // the page scrolling moves it; its own list scrolling must not (placing resets its height)
+  const onScroll = (e: Event) => {
+    if (!el.contains(e.target as Node)) place();
+  };
   const onDown = (e: PointerEvent) => {
     if (!el.contains(e.target as Node)) closePlotPopover();
   };
@@ -85,13 +89,13 @@ function Panel(props: { id: string }) {
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("pointerdown", onDown, true);
     window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
+    window.addEventListener("scroll", onScroll, true);
   });
   onCleanup(() => {
     window.removeEventListener("keydown", onKey, true);
     window.removeEventListener("pointerdown", onDown, true);
     window.removeEventListener("resize", place);
-    window.removeEventListener("scroll", place, true);
+    window.removeEventListener("scroll", onScroll, true);
   });
 
   const more = () => {

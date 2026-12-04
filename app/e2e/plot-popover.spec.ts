@@ -59,8 +59,10 @@ test("inserting a plot opens its popover, not the sidebar; a double-click opens 
   await popover.getByRole("button", { name: "Remove this series" }).last().click();
   await expect(popover.getByRole("textbox", { name: "Plot", exact: true })).toHaveCount(1);
 
-  // a click on the page closes it
-  await page.mouse.click(700, 600);
+  // a click on the page, away from the plot and the panel, closes it
+  const box = (await popover.boundingBox())!;
+  const at = (await plot.boundingBox())!;
+  await page.mouse.click(Math.min(box.x, at.x) - 30, box.y + 10);
   await expect(popover).toHaveCount(0);
 });
 
