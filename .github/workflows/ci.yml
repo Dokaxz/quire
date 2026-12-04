@@ -52,7 +52,8 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"; echo "desktop=$desktop" >> "$GITHUB_OUTPUT"
           echo "code=$code desktop=$desktop"
 
-  test:
+  # engine tests, lint, type check, the web build and the front end's unit tests
+  unit:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-22.04
@@ -87,20 +88,61 @@ jobs:
       - name: Front-end unit tests
         run: npm test
         working-directory: app
-      - name: Build the desktop front end
-        run: npm run build
+
+  # the end-to-end tests, the slowest part (about 10 minutes in one job), split over three
+  # machines that run at once; each starts `quire serve` and the two front ends itself
+  e2e:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Rust (rust-toolchain.toml)
+        run: rustup toolchain install
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: e2e
+          save-if: ${{ matrix.shard == 1 }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Front end
+        run: npm ci && npm run build
         working-directory: app
-      - name: End-to-end smoke test (WebKit)
+      - name: End-to-end tests (WebKit), part ${{ matrix.shard }} of 3
         run: |
           npx playwright install --with-deps webkit
-          npm run e2e
+          npx playwright test --shard=${{ matrix.shard }}/3
         working-directory: app
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: playwright-traces
+          name: playwright-traces-${{ matrix.shard }}
           path: app/test-results/
           if-no-files-found: ignore
+
+  # the one check branch protection and the Release workflow require: passes when `unit` and
+  # every part of `e2e` passed, or were skipped because the change is documentation only
+  test:
+    needs: [changes, unit, e2e]
+    if: always()
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Unit and end-to-end tests passed
+        env:
+          RESULTS: ${{ needs.changes.result }} ${{ needs.unit.result }} ${{ needs.e2e.result }}
+        run: |
+          echo "changes, unit, e2e: $RESULTS"
+          for r in $RESULTS; do
+            case "$r" in success | skipped) ;; *) exit 1 ;; esac
+          done
+          [ "${RESULTS%% *}" = success ]
 
   app-linux:
     needs: changes
