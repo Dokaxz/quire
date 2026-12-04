@@ -193,7 +193,7 @@ test("Page setup shows what is typed on the page, and hands over to the header e
   await expect(setup.getByLabel("Header left")).toHaveValue("{title}");
   await setup.getByRole("button", { name: "Edit header and footer" }).click();
   await expect(setup).toHaveCount(0);
-  await expect(band(page, 0, "header").locator(".hf-left")).toBeFocused();
+  await expect(page.getByRole("textbox", { name: "Header left" })).toBeFocused();
   await page.keyboard.type("Rev A");
   await page.keyboard.press("Escape");
   await page.evaluate(() =>
