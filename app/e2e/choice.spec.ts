@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { choose } from "./select";
 
 let dir = "";
 test.beforeEach(() => {
@@ -181,7 +182,7 @@ test("Insert ▸ Choice adds one from the table above, and the Inspector edits i
   await name.press("Enter");
   await expect(inserted.locator(".choice-line > .m")).toContainText("pick");
   // a written list instead: one option per line
-  await page.locator(".insp-field", { hasText: "Options from" }).locator("select").selectOption("list");
+  await choose(page, page.getByRole("combobox", { name: "Options from" }), "list");
   const options = page.locator(".choice-options-field");
   await options.fill("1.5\n2.5");
   await options.blur();

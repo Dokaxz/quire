@@ -79,7 +79,7 @@ function Panel(props: { id: string }) {
     if (!el.contains(e.target as Node)) place();
   };
   const onDown = (e: PointerEvent) => {
-    if (!el.contains(e.target as Node)) closePlotPopover();
+    if (!el.contains(e.target as Node) && !(e.target as Element).closest?.("[data-select-list]")) closePlotPopover();
   };
   onMount(() => {
     place();

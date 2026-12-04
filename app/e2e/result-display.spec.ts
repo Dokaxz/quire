@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { choose } from "./select";
 
 let dir = "";
 test.beforeEach(() => {
@@ -96,7 +97,7 @@ test("the Inspector sets the display, and follows the document's default", async
   await formula(page).click();
   await page.keyboard.press("Meta+Alt+i");
   const select = page.getByRole("combobox", { name: "Display" });
-  await expect(select).toHaveValue("document");
+  await expect(select).toHaveAttribute("data-value", "document");
   for (const [mode, label] of [
     ["formula", "Hide Result"],
     ["result", "Result Only"],
@@ -104,19 +105,19 @@ test("the Inspector sets the display, and follows the document's default", async
     ["substituted", "Show All with Values"],
     ["formula-result", "Formula and Result"],
   ] as const) {
-    await select.selectOption(mode);
+    await choose(page, select, mode);
     await expectDrawn(page, label);
   }
   // the document's default, in Document Settings
-  await select.selectOption("document");
+  await choose(page, select, "document");
   await page.evaluate(() =>
     (window as unknown as { __quire: { runCommand: (id: string) => void } }).__quire.runCommand("document_settings"),
   );
   const docSelect = page.getByRole("dialog", { name: "Document settings" }).getByRole("combobox", { name: "Display" });
-  await expect(docSelect).toHaveValue("formula-result");
-  await docSelect.selectOption("substituted");
+  await expect(docSelect).toHaveAttribute("data-value", "formula-result");
+  await choose(page, docSelect, "substituted");
   await expectDrawn(page, "Show All with Values");
-  await docSelect.selectOption("name-result");
+  await choose(page, docSelect, "name-result");
   await expectDrawn(page, "Omit Formula");
 });
 
@@ -128,7 +129,7 @@ test("a formula's own display wins over the document's", async ({ page }) => {
   await expectDrawn(page, "Show All with Values");
   // (the menu left the formula selected)
   await page.keyboard.press("Meta+Alt+i");
-  await expect(page.getByRole("combobox", { name: "Display" })).toHaveValue("document");
+  await expect(page.getByRole("combobox", { name: "Display" })).toHaveAttribute("data-value", "document");
 });
 
 test("the command palette and ⌥⌘R set the display of the selected formula", async ({ page }) => {
@@ -240,7 +241,7 @@ test("a display changes how lines are drawn, never where regions are or the orde
   await page.keyboard.press("Meta+Alt+,");
   const docSelect = page.getByRole("combobox", { name: "Display" });
   for (const mode of ["substituted", "result", "name-result", "formula", "substituted"]) {
-    await docSelect.selectOption(mode);
+    await choose(page, docSelect, mode);
     // the lines take their new room (the substituted ones once the engine has put the values in)
     if (mode === "substituted") await expect(page.locator('[data-region="bmdnwh"] .subst')).toBeVisible();
     await page.waitForTimeout(300); // a settled layout: the growth after measuring has been handled

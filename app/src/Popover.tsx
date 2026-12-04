@@ -40,7 +40,7 @@ function Panel(props: Open) {
     }
   };
   const onDown = (e: PointerEvent) => {
-    if (!el.contains(e.target as Node)) closePopover();
+    if (!el.contains(e.target as Node) && !(e.target as Element).closest?.("[data-select-list]")) closePopover();
   };
   onMount(() => {
     // keep it in the window

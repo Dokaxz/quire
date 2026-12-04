@@ -2,7 +2,8 @@
 import { onCleanup, onMount, Show } from "solid-js";
 import { useModal } from "./a11y";
 import { directPdf } from "./export";
-import { Check, Field, FontPicker, LANGS, Num, Section, Select } from "./Inspector";
+import { Check, Field, Select } from "./controls";
+import { FontPicker, LANGS, Num, Section } from "./Inspector";
 import { presetOf } from "./typography";
 import {
   type CanvasPattern,

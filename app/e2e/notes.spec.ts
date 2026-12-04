@@ -2,6 +2,7 @@
 // drag that snaps to the nearest side, with the formula staying put (#167); and Ctrl+Y as
 // Redo on Windows (#168).
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { choose } from "./select";
 
 /** A blank document with one formula, selected, carrying the note "Final check". */
 async function formulaWithNote(page: Page) {
@@ -104,8 +105,8 @@ test("the right-click menu and the Inspector put the note on a side", async ({ p
 
   // the Inspector shows the side, and sets it
   const position = page.getByRole("combobox", { name: "Note position" });
-  await expect(position).toHaveValue("below");
-  await position.selectOption("left");
+  await expect(position).toHaveAttribute("data-value", "below");
+  await choose(page, position, "left");
   await expect(line).toHaveClass(/\bnote-left\b/);
   await expectFormulaAt(region, formula);
 });

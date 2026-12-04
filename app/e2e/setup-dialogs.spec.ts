@@ -1,6 +1,7 @@
 // Document settings and Page setup are dialogs (#159): opened from the palette, the right-click
 // menu and the empty Inspector; edits apply as they are made.
 import { expect, type Page, test } from "@playwright/test";
+import { choose } from "./select";
 
 async function blank(page: Page) {
   await page.goto("/");
@@ -39,7 +40,7 @@ test("Page setup from the right-click menu changes the orientation", async ({ pa
   const dialog = page.getByRole("dialog", { name: "Page setup" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Edit header and footer" })).toBeVisible();
-  await dialog.getByRole("combobox", { name: "Orientation" }).selectOption("landscape");
+  await choose(page, dialog.getByRole("combobox", { name: "Orientation" }), "landscape");
   await expect.poll(async () => (await doc(page)).page?.orientation).toBe("landscape");
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
