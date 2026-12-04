@@ -11,6 +11,8 @@ export interface RunItem {
   page: number;
   left: number;
   top: number;
+  /** Where it ends on the right, when known (a formula's measured width); unknown = it may reach any column. */
+  right?: number;
   /** A math region with a note on its right (and not being edited). */
   member: boolean;
 }
@@ -18,22 +20,40 @@ export interface RunItem {
 /** How far apart two left edges may be and still count as one column, in layout px. */
 const SAME_X = 2;
 
-/** The runs of two or more members, each in top-to-bottom order. */
+/**
+ * The runs of two or more members, each in top-to-bottom order. Each column (left edge) has its
+ * own run; a region ends a column's run only when it crosses that column, so formulas in a second
+ * column beside the first don't break it.
+ */
 export function noteRuns(items: RunItem[]): string[][] {
   const sorted = [...items].sort((a, b) => a.page - b.page || a.top - b.top || a.left - b.left);
   const runs: string[][] = [];
-  let run: RunItem[] = [];
-  const flush = () => {
-    if (run.length > 1) runs.push(run.map((i) => i.id));
-    run = [];
+  let open: { left: number; ids: string[] }[] = [];
+  let page: number | undefined;
+  const close = (run: { ids: string[] }) => {
+    if (run.ids.length > 1) runs.push(run.ids);
   };
   for (const it of sorted) {
-    const last = run[run.length - 1];
-    if (!it.member || (last && (last.page !== it.page || Math.abs(last.left - it.left) > SAME_X))) flush();
-    if (it.member) run.push(it);
+    if (it.page !== page) {
+      open.forEach(close);
+      open = [];
+      page = it.page;
+    }
+    const same = open.find((r) => Math.abs(r.left - it.left) <= SAME_X);
+    if (it.member && same) {
+      same.ids.push(it.id);
+      continue;
+    }
+    // anything else that starts at or left of a column and reaches it ends that column's run
+    open = open.filter((r) => {
+      const crosses = it.left <= r.left + SAME_X && (it.right === undefined || it.right > r.left);
+      if (crosses) close(r);
+      return !crosses;
+    });
+    if (it.member) open.push({ left: it.left, ids: [it.id] });
   }
-  flush();
-  return runs;
+  open.forEach(close);
+  return runs.sort((a, b) => sorted.findIndex((i) => i.id === a[0]) - sorted.findIndex((i) => i.id === b[0]));
 }
 
 /** Natural width of each formula, as rendered (reported by Region.tsx). */
@@ -51,6 +71,7 @@ const alignedWidths = createRoot(() =>
       page: p.page,
       left: p.left,
       top: p.top,
+      right: p.region.kind === "math" && widths[p.region.id] !== undefined ? p.left + widths[p.region.id]! : undefined,
       member:
         !p.hidden &&
         p.region.kind === "math" &&

@@ -27,8 +27,19 @@ describe("noteRuns", () => {
       ["c", "d"],
     ]);
   });
-  it("keeps a formula elsewhere out of the run", () => {
-    expect(noteRuns([item("a", 100), item("far", 150, 400), item("b", 200)])).toEqual([]);
+  it("keeps a formula in another column out of the run, without breaking it", () => {
+    expect(noteRuns([item("a", 100), item("far", 150, 400), item("b", 200)])).toEqual([["a", "b"]]);
+  });
+  it("lines up two columns side by side, each on its own", () => {
+    const l = (id: string, top: number) => ({ ...item(id, top, 100), right: 300 });
+    const r = (id: string, top: number) => item(id, top, 400);
+    expect(noteRuns([l("a", 100), r("x", 100), l("b", 200), r("y", 200)])).toEqual([
+      ["a", "b"],
+      ["x", "y"],
+    ]);
+  });
+  it("ends a run at a region of unknown width that starts left of the column", () => {
+    expect(noteRuns([item("a", 100, 100), item("text", 150, 50, false), item("b", 200, 100)])).toEqual([]);
   });
   it("does not run across pages", () => {
     expect(noteRuns([item("a", 100), item("b", 100, 100, true, 1)])).toEqual([]);
