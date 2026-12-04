@@ -583,7 +583,9 @@ fn a_sans_document_is_set_in_small_embedded_quire_sans() -> TestResult {
         } else {
             assert_eq!(subtype, "Type3", "{name} as Type 3 glyphs: {fonts:?}");
             assert_eq!(file, "CharProcs", "{name} embeds no font file: {fonts:?}");
-            assert!(*len < 40_000, "{name} holds only the glyphs used, {len} bytes");
+            // a face may be split over several Type 3 fonts: all of them together
+            let face: usize = sans.iter().filter(|f| &f.0 == name).map(|f| f.3).sum();
+            assert!(face < 40_000, "{name} holds only the glyphs used, {face} bytes in all ({len} here)");
         }
     }
     assert!(fonts.iter().any(|f| f.0.starts_with("QuireMath")), "the math in Quire Math: {fonts:?}");
