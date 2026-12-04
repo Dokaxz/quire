@@ -1,6 +1,6 @@
 # 05 — Testing
 
-What is tested where, how to run it, and what a good test looks like. CI (`.github/workflows/ci.yml`) runs every layer below on every push to main: the PDF export test on Linux, and the desktop app's lint and unit tests on Linux, macOS and Windows. A pull request runs the desktop builds only when it changes Rust, Tauri, dependencies or CI, runs nothing when it changes only documentation, and doesn't block on the Linux PDF export (#93), though a failed export shows as a warning and in the run's summary. The SMath corpus is not in the repository, so there the corpus tests check only the fixtures that are.
+What is tested where, how to run it, and what a good test looks like. CI (`.github/workflows/ci.yml`) runs every layer below on every push to main: the PDF export test on Linux, and the desktop app's lint and unit tests on Linux, macOS and Windows. A pull request runs the desktop builds only when it changes Rust, Tauri, dependencies or CI, runs nothing when it changes only documentation, and doesn't block on the Linux PDF export (#93), though a failed export shows as a warning and in the run's summary. Branch protection requires only the `test` check, which passes when the unit tests and all three end-to-end parts passed. A desktop job that GitHub couldn't start ("The job was not acquired by Runner", which happens to macOS runners when they are scarce) doesn't block a pull request; it runs again on `main` before any release. The SMath corpus is not in the repository, so there the corpus tests check only the fixtures that are.
 
 ## 1. The layers
 
@@ -39,7 +39,7 @@ CI runs the PDF test on Linux (`ubuntu-24.04` for headless WebKitGTK, while `.gi
 - `QUIRE_UI_PORT` and `QUIRE_API_PORT` move both servers, so several checkouts can run side by side. The web version runs on `QUIRE_WEB_PORT` (the UI port + 1), and needs the WebAssembly target once: `rustup target add wasm32-unknown-unknown`.
 - `--project web` runs only the web version's tests; `--project webkit` only the desktop UI's.
 - `npx playwright test e2e/notebook.spec.ts -g "keyboard"` runs one test; `--headed` or `--debug` shows the browser.
-- On failure, traces are kept in `app/test-results/` (CI uploads them as `playwright-traces`); open one with `npx playwright show-trace <zip>`.
+- On failure, traces are kept in `app/test-results/` (CI runs the end-to-end tests in three parts at once, `e2e (1)` to `e2e (3)`, and uploads each part's as `playwright-traces-1` … `-3`); open one with `npx playwright show-trace <zip>`.
 - Find elements the way a user would: by role and name (`getByRole("button", { name: "New section" })`), not by CSS class. A selector that can't be written by role is often an accessibility bug.
 - Wait for state, never for time: `await expect(...).toBeVisible()`, `expect.poll(() => existsSync(...))`. A fixed `waitForTimeout` is a last resort with a comment saying why.
 - The test browser reports itself as a Mac, so shortcuts are written with `ControlOrMeta` or `Meta`, wherever the tests run (CI is Linux).
