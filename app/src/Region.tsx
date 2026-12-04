@@ -35,6 +35,7 @@ import { produce } from "solid-js/store";
 import { api, isMac } from "./api";
 import { SHEET_GAP } from "./pages";
 import { bracketsOf, highlightPair, mathCaret } from "./brackets";
+import { reportFormulaWidth, runWidth } from "./noteAlign";
 import { noteSide, startNoteDrag } from "./notePosition";
 import { cellHtml, esc, mathml, prettyValue } from "./math";
 import { shownUnit, textMathml } from "./mathDraw";
@@ -300,6 +301,36 @@ function FixButton(props: { id: string; fix: Fix }) {
   );
 }
 
+/**
+ * Report the formula's own width (not the box a run stretches) to the notes that
+ * line up with it (noteAlign.ts), now and whenever it changes.
+ */
+function watchFormula(el: HTMLElement, id: string) {
+  // after the frame, not inside the observer: the stretch it causes must not loop back into it
+  const ro = new ResizeObserver(() => requestAnimationFrame(read));
+  const read = () => {
+    if (!el.firstElementChild) return;
+    // the box as the formula alone makes it, without the width a run gives it
+    const stretch = el.style.minWidth;
+    el.style.minWidth = "";
+    const w = el.offsetWidth;
+    el.style.minWidth = stretch;
+    reportFormulaWidth(id, w);
+  };
+  const look = () => {
+    read();
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+  };
+  // the formula is replaced as it changes, so look again at what is inside
+  const mo = new MutationObserver(look);
+  mo.observe(el, { childList: true });
+  queueMicrotask(look);
+  onCleanup(() => {
+    ro.disconnect();
+    mo.disconnect();
+  });
+}
+
 /** `noteWidth`: the room for the error note (see noteRoom). */
 function MathBody(props: { r: Region; noteWidth: () => number }) {
   const view = () => state.views[props.r.id];
@@ -378,7 +409,16 @@ function MathBody(props: { r: Region; noteWidth: () => number }) {
             <Show when={rendered()} fallback={<code class="raw">{props.r.expr || " "}</code>}>
               {/* screen readers get the formula in words; the MathML would be read symbol by symbol */}
               <span class="sr-only">{mathWords(props.r.id, false)}</span>
-              <span class="m" ref={mathEl} innerHTML={rendered()!} aria-hidden="true" />
+              <span
+                class="m"
+                ref={(el) => {
+                  mathEl = el;
+                  watchFormula(el, props.r.id);
+                }}
+                style={runWidth(props.r.id) ? { "min-width": `${runWidth(props.r.id)}px` } : undefined}
+                innerHTML={rendered()!}
+                aria-hidden="true"
+              />
             </Show>
           }
         >
