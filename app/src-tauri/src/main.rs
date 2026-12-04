@@ -657,6 +657,7 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             &item(app, &l, "insert_checks", None)?,
             &sep()?,
             &item(app, &l, "insert_ref", Some("CmdOrCtrl+Shift+R"))?,
+            &item(app, &l, "insert_result_field", None)?,
         ],
     )?;
     let format = Submenu::with_items(

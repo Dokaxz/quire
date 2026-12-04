@@ -736,6 +736,7 @@ export function installContextMenus(run: (command: string) => void) {
       items.push(
         { label: t("menu.insertMath"), shortcut: "⇧⌘M", run: go("insert_math") },
         { label: t("menu.insertRef"), shortcut: "⇧⌘R", run: go("insert_ref") },
+        { label: t("menu.insertResultField"), run: go("insert_result_field") },
         null,
       );
     if (!many && r && isSheet(r) && state.editing === id)

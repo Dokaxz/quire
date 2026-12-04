@@ -44,7 +44,7 @@ interface State {
   hfEditing: { band: "header" | "footer"; page: number } | null;
 }
 
-const emptyDoc = (): Doc => ({ format: "quire/1", meta: { title: "Untitled" }, regions: [] }); // i18n-ignore: stored
+const emptyDoc = (): Doc => ({ format: "quire/1", meta: {}, regions: [] }); // no title: the window shows "Untitled" in the reader's language
 
 export const [state, setState] = createStore<State>({
   doc: emptyDoc(),

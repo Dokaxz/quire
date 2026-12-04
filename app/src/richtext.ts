@@ -22,6 +22,7 @@ import { EditorView, type NodeView } from "prosemirror-view";
 import { createEffect, createRoot, createSignal } from "solid-js";
 import { type RefStyle, refStyleOf, refText } from "./xref";
 import { prefs } from "./settings";
+import { fieldSpans } from "./fields";
 import { fontStack } from "./typography";
 import { runAppCommand } from "./store";
 import { completionKey, hideCompletions, showCompletions } from "./Completion";
@@ -284,7 +285,14 @@ const M = schema.marks;
 const DJOT_SPECIAL = /[\\*_[\]{}`~^$<>#|"]/g;
 
 export function escapeText(t: string): string {
-  return t.replace(DJOT_SPECIAL, "\\$&");
+  // result fields (`{= M_Ed}`) are kept as typed: the engine finds them before Djot reads the text
+  let out = "";
+  let at = 0;
+  for (const [a, b] of fieldSpans(t)) {
+    out += t.slice(at, a).replace(DJOT_SPECIAL, "\\$&") + t.slice(a, b);
+    at = b;
+  }
+  return out + t.slice(at).replace(DJOT_SPECIAL, "\\$&");
 }
 
 const MARK_ORDER = [

@@ -644,6 +644,43 @@ impl<'a> Writer<'a> {
         }
     }
 
+    /// A result field (`<region>:v<n>`, `{= M}` in text): the variable's last value as an
+    /// equation, as the page shows it; on an error, the field as typed in the error colour.
+    pub(crate) fn result_field(&self, id: &str, rpr: &RPr) -> String {
+        let size = rpr.size.unwrap_or(self.body_size);
+        match self.view(id) {
+            Some(v) if v.error.is_none() && v.result.is_some() => {
+                let style = self.math_style(v, size);
+                v.result.as_ref().map(|e| omml::expression(e, &style)).unwrap_or_default()
+            }
+            v => {
+                let mut r = rpr.clone();
+                r.color = Some(ERROR_COLOR.into());
+                let name = v.and_then(|v| v.input.as_ref()).map(quire_ast::print);
+                r.text(&name.map_or_else(|| "?".to_string(), |n| format!("{n}?")))
+            }
+        }
+    }
+
+    /// A table's text cell with its result fields (`{= M}`) as equations; `next` numbers them
+    /// across the table, as the engine does.
+    fn cell_text(&self, text: &str, base: &RPr, region: &str, next: &mut usize) -> String {
+        let spans = crate::text::field_spans(text);
+        if spans.is_empty() {
+            return base.text(text);
+        }
+        let mut out = String::new();
+        let mut at = 0;
+        for (a, b) in spans {
+            out.push_str(&base.text(&text[at..a]));
+            out.push_str(&self.result_field(&format!("{region}:v{next}"), base));
+            *next += 1;
+            at = b;
+        }
+        out.push_str(&base.text(&text[at..]));
+        out
+    }
+
     /// A cross-reference as a field Word keeps current.
     pub(crate) fn cross_ref(&mut self, target: &str, style: RefStyle, rpr: &RPr) -> String {
         let Some(num) = self.numbers.get(target).cloned() else {
@@ -1114,6 +1151,8 @@ impl<'a> Writer<'a> {
                 })
                 .unwrap_or_default();
             let cells = view.and_then(|v| v.cells.as_ref());
+            // result fields in text cells, numbered across the table (`<id>:v<n>`)
+            let mut next_field = 0;
             for (i, row) in raw.iter().enumerate() {
                 let mut out = Vec::new();
                 for (j, text) in row.iter().enumerate() {
@@ -1139,7 +1178,9 @@ impl<'a> Writer<'a> {
                         color: verdict.map(|pass| if pass { PASS_COLOR } else { FAIL_COLOR }.to_string()),
                         ..RPr::default()
                     };
+                    let fields = !text.starts_with('=') && !crate::text::field_spans(text).is_empty();
                     let content = match c {
+                        _ if fields => self.cell_text(text, &base, &r.id, &mut next_field),
                         Some(c) if c.error.is_some() => {
                             RPr { color: Some(ERROR_COLOR.into()), bold: true, ..base }.text("#ERROR")
                         }

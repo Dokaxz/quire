@@ -63,6 +63,7 @@ struct Conv<'w, 'a> {
     /// Inside a container whose text is not shown as text (math, a reference, a raw block).
     skip: u32,
     math_index: usize,
+    field_index: usize,
     /// `Some(bookmark id)` while the region's first heading is written.
     heading_mark: Option<(u32, u32)>,
     links: Vec<bool>,
@@ -331,6 +332,16 @@ impl Conv<'_, '_> {
                 self.open(PPr { style: Some("Caption".into()), ..PPr::default() });
                 self.push_run(|_| {});
             }
+            Container::RawInline { format } if format == crate::text::FIELD_FORMAT => {
+                let id = format!("{}:v{}", self.ctx.region, self.field_index);
+                self.field_index += 1;
+                let rpr = self.rpr();
+                let xml = self.w.result_field(&id, &rpr);
+                if self.skip == 0 {
+                    self.content().push_str(&xml);
+                }
+                self.skip += 1;
+            }
             Container::LinkDefinition { .. } | Container::RawBlock { .. } | Container::RawInline { .. } => {
                 self.skip += 1
             }
@@ -531,6 +542,7 @@ pub(super) fn blocks(w: &mut Writer, src: &str, ctx: &TextCtx) -> Vec<Block> {
         heading_numbered: false,
         skip: 0,
         math_index: 0,
+        field_index: 0,
         heading_mark: None,
         links: Vec::new(),
         in_code_block: false,

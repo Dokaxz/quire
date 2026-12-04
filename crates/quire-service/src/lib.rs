@@ -7,6 +7,7 @@
 pub mod assets;
 pub mod canonical;
 mod docx;
+mod fields;
 mod names;
 pub mod notebook;
 pub mod templates;
@@ -546,14 +547,29 @@ fn now_ms() -> f64 {
 
 pub(crate) fn run(doc: &Document, tables: bool) -> Evaluated {
     let start = now_ms();
-    let mut worksheet = Worksheet::new(settings_of(doc));
-    let unit_errors = doc
-        .units
-        .iter()
-        .filter_map(|(name, def)| worksheet.define_unit(name, def).err().map(|e| (name.clone(), e.message)))
-        .collect();
-    let inputs = math_inputs(doc, tables);
-    let outcomes = worksheet.run(&inputs);
+    let fresh = || {
+        let mut worksheet = Worksheet::new(settings_of(doc));
+        let unit_errors: Vec<(String, String)> = doc
+            .units
+            .iter()
+            .filter_map(|(name, def)| {
+                worksheet.define_unit(name, def).err().map(|e| (name.clone(), e.message))
+            })
+            .collect();
+        (worksheet, unit_errors)
+    };
+    let (mut worksheet, unit_errors) = fresh();
+    let mut inputs = math_inputs(doc, tables);
+    let mut outcomes = worksheet.run(&inputs);
+    if let Some(plan) = fields::plan(doc, &inputs, &outcomes) {
+        // the fields read the document's last values: run again with them at the end (which
+        // changes nothing above them, as they define nothing)
+        let first = inputs.len();
+        inputs.extend(plan.inputs);
+        (worksheet, _) = fresh();
+        outcomes = worksheet.run(&inputs);
+        fields::settle(&plan.fields, outcomes.get_mut(first..).unwrap_or_default());
+    }
     Evaluated { inputs, outcomes, worksheet, elapsed_ms: now_ms() - start, unit_errors }
 }
 
