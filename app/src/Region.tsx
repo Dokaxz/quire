@@ -7,7 +7,7 @@ import type { EditorView } from "prosemirror-view";
 import { hitIds } from "./find";
 import { trace } from "./trace";
 import { fillRefs } from "./xref";
-import { fillTextFields } from "./fields";
+import { fillResultFields, fillTextFields } from "./fields";
 import { type Check, checks, failing, isComparison, mathCheck, regionOf, tableName } from "./checks";
 import { captionLabel, continuedLabel, defaultLabel, labelKey, labelPattern } from "./labels";
 import { openPopover } from "./Popover";
@@ -133,6 +133,7 @@ function Html(props: {
     el.innerHTML = props.html ?? "";
     applyDjotAttributes(el);
     fillInlineMath(el);
+    fillResultFields(el);
     if (props.page !== undefined) fillTextFields(el, props.page);
     // this effect also reruns when results arrive, and rewriting the HTML empties the
     // references: fill them again here, without making the text depend on the numbering

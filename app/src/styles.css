@@ -802,6 +802,18 @@ ms.str {
   text-decoration: underline wavy var(--error);
 }
 
+/* a result field (`{= M}`, fields.ts): the variable's last value as math; a name it can't show
+   is marked as an error in a formula is, the message in its tooltip */
+.qfield {
+  white-space: nowrap;
+}
+
+.qfield.field-error {
+  text-decoration: underline wavy var(--error);
+  text-decoration-skip-ink: none;
+  cursor: help;
+}
+
 /* inline math typed in place (MathInText.tsx): drawn as the text draws it, the caret and the
    field that takes the keys placed over it */
 .qmath-ip {
@@ -4125,6 +4137,26 @@ a.xref-missing {
   border-color: var(--accent);
   background: var(--accent);
   color: #fff;
+}
+
+/* Insert ▸ Result of a Variable… (ResultPicker.tsx): the unit to show it in, and how it is typed */
+.result-unit {
+  flex: 1;
+  padding: 3px 8px;
+  border: 1px solid var(--chrome-border);
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  font:
+    12px ui-monospace,
+    monospace;
+}
+
+.palette-foot {
+  padding: 8px 14px;
+  border-top: 1px solid var(--chrome-border);
+  color: var(--muted);
+  font-size: 12px;
 }
 
 /* editing on the page: a small panel at the pointer */

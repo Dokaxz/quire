@@ -651,3 +651,33 @@ fn a_choice_is_its_definition_with_the_option_picked() -> TestResult {
     assert_eq!(eqs, ["sec≔W310×52".to_string(), "d≔12\u{2009}mm".to_string()]);
     Ok(())
 }
+
+/// A result field (`{= M}`) is the variable's last value as an equation, in text and in table
+/// cells; one that names nothing is the field's name in the error colour, never a failed export.
+#[test]
+fn result_fields_are_their_values_as_equations() -> TestResult {
+    let doc = serde_json::json!({"format": "quire/1",
+        "settings": {"display": {"resultUnits": "working"}},
+        "regions": [
+        {"id": "s", "kind": "text", "at": [0, 0], "text": "Governing: *{= M_Ed}*, or {= M_Ed in N*m}; {= nope}."},
+        {"id": "t", "kind": "table", "at": [0, 60], "rows": [["Moment", "{= M_Ed} max"]]},
+        {"id": "a", "kind": "math", "at": [0, 200], "expr": "M_Ed := 12 kN*m"},
+        {"id": "b", "kind": "math", "at": [0, 240], "expr": "M_Ed := 2*M_Ed", "show": "value"}
+    ]});
+    let opts = DocxOptions { flat_units: true, ..DocxOptions::default() };
+    let files = unpack(&crate::export_docx(&doc, &opts, None)?)?;
+    check_package(&files)?;
+    let body = text(&files, "word/document.xml")?;
+    let xml = Xml::parse(body)?;
+    let paras: Vec<String> = xml.descendants().filter(|n| is(n, W, "p")).map(|n| words(&n)).collect();
+    assert!(
+        paras.contains(&"Governing: 24\u{2009}kN·m, or 24000\u{2009}N·m; nope?.".to_string()),
+        "{paras:?}"
+    );
+    assert!(paras.contains(&"24\u{2009}kN·m max".to_string()), "{paras:?}");
+    let eqs: Vec<String> = xml.descendants().filter(|n| is(n, M, "oMath")).map(|n| words(&n)).collect();
+    assert_eq!(eqs.iter().filter(|e| e.as_str() == "24\u{2009}kN·m").count(), 2, "{eqs:?}");
+    assert!(body.contains(&format!("<w:color w:val=\"{ERROR_COLOR}\"/>")), "the unknown name is marked");
+    assert!(!body.contains("{="), "no field is left as typed: {body}");
+    Ok(())
+}

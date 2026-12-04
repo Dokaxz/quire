@@ -16,25 +16,169 @@ pub(crate) fn quote_colors(src: &str) -> Cow<'_, str> {
 /// into it can be mapped back to the source.
 fn prepare<'a>(src: &'a str, added: &mut Vec<usize>) -> Cow<'a, str> {
     let quoted = quote_colors_at(src, added);
-    let at = escapes_after_verbatim(&quoted);
-    if at.is_empty() {
-        return quoted;
+    let at: Vec<(usize, &str)> = escapes_after_verbatim(&quoted).into_iter().map(|p| (p, "{}")).collect();
+    let escaped = insert_all(quoted, &at, added);
+    // right after inline math or code, a backtick would lengthen its closing fence: an empty
+    // attribute list ends it first
+    let fields: Vec<(usize, &str)> = fields_in_djot(&escaped)
+        .into_iter()
+        .flat_map(|(from, to)| {
+            let open = if escaped[..from].ends_with('`') { "{}`" } else { "`" };
+            [(from, open), (to, FIELD_CLOSE)]
+        })
+        .collect();
+    insert_all(escaped, &fields, added)
+}
+
+/// `text` with `inserts` (at byte offsets into it, in order) put in, noting in `added` where
+/// each inserted byte landed; the offsets noted earlier move right past what went in before them.
+fn insert_all<'a>(text: Cow<'a, str>, inserts: &[(usize, &str)], added: &mut Vec<usize>) -> Cow<'a, str> {
+    if inserts.is_empty() {
+        return text;
     }
-    let mut out = String::with_capacity(quoted.len() + 2 * at.len());
+    let mut out = String::with_capacity(text.len() + inserts.iter().map(|(_, s)| s.len()).sum::<usize>());
     let mut from = 0;
-    for (k, &p) in at.iter().enumerate() {
-        out.push_str(&quoted[from..p]);
-        added.extend([p + 2 * k, p + 2 * k + 1]);
-        out.push_str("{}");
+    let earlier = added.len();
+    for &(p, s) in inserts {
+        let Some(head) = text.get(from..p) else { continue };
+        out.push_str(head);
+        added.extend(out.len()..out.len() + s.len());
+        out.push_str(s);
         from = p;
     }
-    out.push_str(&quoted[from..]);
-    // the bytes noted earlier moved right by the `{}` pairs inserted before them
-    let shift = |q: &mut usize| *q += 2 * at.partition_point(|&p| p <= *q);
-    let first_new = added.len() - 2 * at.len();
-    added[..first_new].iter_mut().for_each(shift);
+    out.push_str(text.get(from..).unwrap_or_default());
+    let shift = |q: &mut usize| {
+        *q += inserts.iter().take_while(|(p, _)| *p <= *q).map(|(_, s)| s.len()).sum::<usize>();
+    };
+    added[..earlier].iter_mut().for_each(shift);
     added.sort_unstable();
     Cow::Owned(out)
+}
+
+/// What closes a result field once it is protected: the field becomes a raw inline of this
+/// format (`` `{= M_Ed}`{=qfield} ``), so Djot reads none of its characters as markup.
+const FIELD_CLOSE: &str = "`{=qfield}";
+pub(crate) const FIELD_FORMAT: &str = "qfield";
+
+/// Result fields (`{= M}`, `{= M in kN*m}`) in plain text, as byte ranges: `{=`, then anything
+/// but braces, backticks, backslashes and line breaks, then `}`. Not an escaped brace (`\{=`)
+/// nor Djot's highlight (`{=text=}`); in Djot, a raw inline's format (`` `x`{=html} ``) is
+/// left out by [`fields_in_djot`]. `app/src/fields.ts` (`fieldSpans`) reads them alike.
+pub fn field_spans(s: &str) -> Vec<(usize, usize)> {
+    let bytes = s.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while let Some(off) = s.get(i..).and_then(|r| r.find("{=")) {
+        let start = i + off;
+        i = start + 2;
+        let backslashes = bytes[..start].iter().rev().take_while(|&&b| b == b'\\').count();
+        if backslashes % 2 == 1 {
+            continue;
+        }
+        let rest = &s[start + 2..];
+        let Some(stop) = rest.find(['{', '}', '`', '\\', '\n', '\r']) else { continue };
+        if !rest[stop..].starts_with('}') {
+            continue;
+        }
+        let inner = rest[..stop].trim();
+        if inner.is_empty() || inner.ends_with('=') {
+            continue;
+        }
+        let end = start + 2 + stop + 1;
+        out.push((start, end));
+        i = end;
+    }
+    out
+}
+
+/// [`field_spans`] in Djot: those outside code, math and raw content.
+fn fields_in_djot(src: &str) -> Vec<(usize, usize)> {
+    let spans = field_spans(src);
+    if spans.is_empty() {
+        return spans;
+    }
+    let mut verbatim: Vec<(usize, usize)> = Vec::new();
+    let mut open: Option<usize> = None;
+    for (e, range) in jotdown::Parser::new(src).into_offset_iter() {
+        match e {
+            Event::Start(
+                Container::Verbatim
+                | Container::Math { .. }
+                | Container::RawInline { .. }
+                | Container::CodeBlock { .. }
+                | Container::RawBlock { .. },
+                _,
+            ) => open = open.or(Some(range.start)),
+            Event::End(
+                Container::Verbatim
+                | Container::Math { .. }
+                | Container::RawInline { .. }
+                | Container::CodeBlock { .. }
+                | Container::RawBlock { .. },
+            ) => {
+                if let Some(from) = open.take() {
+                    verbatim.push((from, range.end));
+                }
+            }
+            _ => {}
+        }
+    }
+    spans.into_iter().filter(|&(a, b)| !verbatim.iter().any(|&(x, y)| a < y && x < b)).collect()
+}
+
+/// A result field (`{= M}`, `{= M in kN*m}`): the value the variable has at the end of the
+/// document, shown as its own result shows it, or in the unit given.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResultField {
+    /// The field as typed, braces included.
+    pub source: String,
+    /// The variable's name; `None` when the field isn't a name with an optional unit.
+    pub name: Option<String>,
+    pub unit: Option<String>,
+}
+
+impl ResultField {
+    /// A field from its text as typed (`{= M in kN*m}`).
+    pub fn read(source: &str) -> Self {
+        let inner = source.trim_start_matches("{=").trim_end_matches('}').trim();
+        let mut words = inner.splitn(2, char::is_whitespace);
+        let name = words.next().unwrap_or_default().to_string();
+        let rest = words.next().unwrap_or_default().trim_start();
+        let (name, unit) = if rest.is_empty() {
+            (Some(name), None)
+        } else {
+            match rest.strip_prefix("in").filter(|u| u.starts_with(char::is_whitespace)) {
+                Some(u) if !u.trim().is_empty() => (Some(name), Some(u.trim().to_string())),
+                _ => (None, None),
+            }
+        };
+        let name = name.filter(|n| matches!(quire_ast::parse(n), Ok(quire_ast::Expr::Ident(_))));
+        ResultField { source: source.to_string(), name, unit }
+    }
+}
+
+/// The result fields of a text region, in reading order: they are evaluated at the end of the
+/// document as `<region id>:v<n>`.
+pub fn result_fields(src: &str) -> Vec<ResultField> {
+    let mut out = Vec::new();
+    let mut current: Option<String> = None;
+    for e in jotdown::Parser::new(&quote_colors(src)) {
+        match e {
+            Event::Start(Container::RawInline { format }, _) if format == FIELD_FORMAT => {
+                current = Some(String::new())
+            }
+            Event::End(Container::RawInline { format }) if format == FIELD_FORMAT => {
+                out.extend(current.take().map(|s| ResultField::read(&s)))
+            }
+            Event::Str(s) => {
+                if let Some(c) = current.as_mut() {
+                    c.push_str(&s);
+                }
+            }
+            _ => {}
+        }
+    }
+    out
 }
 
 /// Where a `\` escape directly follows the closing backtick of inline math or a code span.
@@ -200,7 +344,7 @@ pub fn render_djot_editable(src: &str) -> String {
     // an offset into `prepared`, in `src`: without the quotes added to legacy colours
     let original = |at: usize| at - added.partition_point(|&q| q < at);
     let blocks = top_level_blocks(&prepared);
-    let mut neutral = Neutralize::new(true);
+    let mut neutral = Neutralize::new(true, false);
     let mut html = String::with_capacity(prepared.len() * 2);
     for (i, block) in blocks.iter().enumerate() {
         let from = if i == 0 { 0 } else { original(block.start) };
@@ -213,7 +357,7 @@ pub fn render_djot_editable(src: &str) -> String {
         html.push_str("</div>\n");
     }
     let exprs = inline_math(&src);
-    let html = replace_sentinels(&html, "", &[]);
+    let html = replace_sentinels(&html, "", &[], &[]);
     let mut out = String::with_capacity(html.len());
     let mut rest = html.as_str();
     let marker = "<span class=\"qmath\" data-math=\":m";
@@ -346,6 +490,8 @@ fn container_editable(e: &Event) -> bool {
             ..
         } => attrs.is_empty(),
         Container::Math { display } => !display && attrs.is_empty(),
+        // a result field: the editor holds it as the text typed
+        Container::RawInline { format } => *format == FIELD_FORMAT,
         Container::Heading { .. }
         | Container::ListItem
         | Container::Blockquote
@@ -400,12 +546,16 @@ fn render(src: &str, math_prefix: Option<&str>) -> String {
         Some(_) => inline_math(&src).iter().map(|m| crate::inline_show(m)).collect(),
         None => Vec::new(),
     };
+    let fields = match math_prefix {
+        Some(_) => result_fields(&src),
+        None => Vec::new(),
+    };
     let src = quote_colors(&src);
-    let mut neutral = Neutralize::new(math_prefix.is_some());
+    let mut neutral = Neutralize::new(math_prefix.is_some(), math_prefix.is_some());
     let events = jotdown::Parser::new(&src).filter_map(|e| neutral.apply(e));
     let html = jotdown::html::render_to_string(events);
     match math_prefix {
-        Some(id) => replace_sentinels(&html, id, &shows),
+        Some(id) => replace_sentinels(&html, id, &shows, &fields),
         None => html,
     }
 }
@@ -414,21 +564,48 @@ fn render(src: &str, math_prefix: Option<&str>) -> String {
 /// only formatting attributes survive ([`safe_attrs`]). The editor's `data-djot` source keeps
 /// a block's attributes as written, so filtering what is rendered loses nothing on save.
 /// With `math`, inline math becomes numbered sentinels that [`replace_sentinels`] swaps for
-/// placeholders.
+/// placeholders; with `fields`, result fields do too (else they are their text as typed).
 struct Neutralize {
     math: bool,
+    fields: bool,
     raw_depth: usize,
     in_math: bool,
     math_index: usize,
+    in_field: bool,
+    field_index: usize,
 }
 
 impl Neutralize {
-    fn new(math: bool) -> Self {
-        Neutralize { math, raw_depth: 0, in_math: false, math_index: 0 }
+    fn new(math: bool, fields: bool) -> Self {
+        Neutralize {
+            math,
+            fields,
+            raw_depth: 0,
+            in_math: false,
+            math_index: 0,
+            in_field: false,
+            field_index: 0,
+        }
     }
 
     fn apply<'s>(&mut self, e: Event<'s>) -> Option<Event<'s>> {
         match &e {
+            Event::Start(Container::RawInline { format }, _)
+                if *format == FIELD_FORMAT && self.raw_depth == 0 =>
+            {
+                self.in_field = true;
+                if self.fields {
+                    let sentinel = format!("\u{0}f{}\u{0}", self.field_index);
+                    self.field_index += 1;
+                    return Some(Event::Str(sentinel.into()));
+                }
+                return None;
+            }
+            Event::End(Container::RawInline { format }) if *format == FIELD_FORMAT && self.in_field => {
+                self.in_field = false;
+                return None;
+            }
+            Event::Str(_) if self.in_field => return if self.fields { None } else { Some(e) },
             Event::Start(Container::RawBlock { .. } | Container::RawInline { .. }, _) => {
                 self.raw_depth += 1;
                 return None;
@@ -465,11 +642,21 @@ impl Neutralize {
     }
 }
 
-fn replace_sentinels(html: &str, id: &str, shows: &[Option<&str>]) -> String {
+fn replace_sentinels(html: &str, id: &str, shows: &[Option<&str>], fields: &[ResultField]) -> String {
     let mut out = String::with_capacity(html.len());
     let mut parts = html.split('\u{0}');
     out.push_str(parts.next().unwrap_or_default());
     while let (Some(n), Some(rest)) = (parts.next(), parts.next()) {
+        // a result field: the page fills in its value; its source is kept for an error
+        if let Some(k) = n.strip_prefix('f') {
+            let source =
+                k.parse::<usize>().ok().and_then(|i| fields.get(i)).map_or("", |f| f.source.as_str());
+            out.push_str(&format!("<span class=\"qfield\" data-field=\"{id}:v{k}\" data-src=\""));
+            push_attr(&mut out, source);
+            out.push_str("\"></span>");
+            out.push_str(rest);
+            continue;
+        }
         let show = n.parse::<usize>().ok().and_then(|i| shows.get(i).copied().flatten());
         let show = show.map(|s| format!(" data-show=\"{s}\"")).unwrap_or_default();
         out.push_str(&format!("<span class=\"qmath\" data-math=\"{id}:m{n}\"{show}></span>"));
@@ -632,6 +819,62 @@ mod tests {
         }
         assert!(editable.contains(r##"<span class="u" color="#c00">x</span>"##), "{editable}");
         assert_eq!(sources(&editable).concat(), src, "the source survives untouched");
+    }
+
+    #[test]
+    fn result_fields_are_found_as_typed() {
+        let spans =
+            |s: &str| super::field_spans(s).into_iter().map(|(a, b)| s[a..b].to_string()).collect::<Vec<_>>();
+        assert_eq!(spans("M = {= M_Ed} or {=M in kN*m}."), ["{= M_Ed}", "{=M in kN*m}"]);
+        // Djot's highlight, an escaped brace, an unclosed or empty one: not fields
+        assert!(spans("{=marked=} \\{= M} {= M {= } {=}").is_empty());
+        assert_eq!(
+            spans("{={= α} \\\\{= β}"),
+            ["{= α}", "{= β}"],
+            "an escaped backslash escapes nothing else"
+        );
+        // in Djot, nor a raw inline's format, nor anything in code or math
+        assert!(super::fields_in_djot("`x`{=html} `{= M}` $`{= M}`\n\n```\n{= M}\n```\n").is_empty());
+        assert_eq!(super::fields_in_djot("$`x`{= M}"), [(4, 9)]);
+        let read = super::ResultField::read;
+        assert_eq!(read("{= M_Ed}").name.as_deref(), Some("M_Ed"));
+        let f = read("{=  M   in  kN*m }");
+        assert_eq!((f.name.as_deref(), f.unit.as_deref()), (Some("M"), Some("kN*m")));
+        for bad in ["{= M+1}", "{= M in}", "{= M kN}", "{= 2}", "{= f(x)}"] {
+            assert_eq!(read(bad).name, None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn result_fields_round_trip_through_the_editor_unchanged() {
+        let src = "{.center}\nSummary: *{= M_Ed}* and {= V_Ed in kN} [red]{color=#c00} _x_\\*\n\n`{= code}` $`a := 1`{= a}\\*\n";
+        let html = render_djot_editable(src);
+        assert_eq!(sources(&html).concat(), src, "the source survives untouched");
+        assert!(!html.contains("data-keep"), "blocks with fields stay editable: {html}");
+        // the editor shows each field as typed, plain text it writes back as it reads
+        assert!(html.contains("<strong>{= M_Ed}</strong> and {= V_Ed in kN} "), "{html}");
+        assert!(html.contains("<em>x</em>*"), "{html}");
+        assert!(html.contains("<code>{= code}</code>"), "{html}");
+        // `{= a}` right after inline math, then an escape
+        assert!(html.contains(r#"data-expr="a := 1"></span>{= a}*"#), "{html}");
+        let live = super::render_djot_with_math(src, "t");
+        assert!(
+            live.contains(
+                r#"<strong><span class="qfield" data-field="t:v0" data-src="{= M_Ed}"></span></strong>"#
+            ),
+            "{live}"
+        );
+        assert!(live.contains(r#"data-field="t:v1" data-src="{= V_Ed in kN}""#), "{live}");
+        assert!(live.contains(r#"data-field="t:v2" data-src="{= a}"></span>*"#), "{live}");
+        assert!(!live.contains("t:v3"), "{live}");
+        let fields = super::result_fields(src);
+        assert_eq!(
+            fields.iter().map(|f| f.source.as_str()).collect::<Vec<_>>(),
+            ["{= M_Ed}", "{= V_Ed in kN}", "{= a}"]
+        );
+        // inline math is numbered as before
+        assert_eq!(super::inline_math(src), ["a := 1"]);
+        assert_eq!(render_djot("a {= M_Ed} b"), "<p>a {= M_Ed} b</p>\n");
     }
 
     /// jotdown 0.10 reads `\*` right after a closing backtick as emphasis (see

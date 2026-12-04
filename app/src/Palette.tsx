@@ -62,6 +62,7 @@ const COMMANDS: Command[] = [
     ["insert_choice", "Insert Choice", "", "choice"],
     ["insert_pagebreak", "Insert Page Break", `${mod}↩`, "pageBreak"],
     ["insert_ref", "Insert Cross-Reference…", `${shift}${mod}R`, "ref"],
+    ["insert_result_field", "Insert Result of a Variable…", "", "variable"],
     ["insert_toc", "Insert Table of Contents", "", "list"],
     ["insert_figures", "Insert List of Figures", "", "list"],
     ["insert_tables", "Insert List of Tables", "", "list"],
