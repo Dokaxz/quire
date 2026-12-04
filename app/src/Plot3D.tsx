@@ -6,6 +6,7 @@
 import { createEffect, createMemo, createSignal, Index, onCleanup, Show } from "solid-js";
 import { announce } from "./a11y";
 import { t } from "./i18n";
+import { openPlotPopover } from "./plotPopoverState";
 import { focusCanvas } from "./Canvas";
 import { Field, Select, Text } from "./Inspector";
 import { prettyValue } from "./math";
@@ -508,12 +509,14 @@ export function insertPlot3d() {
   const at: [number, number] = selected
     ? [selected.x, snap(selected.y + (heights[selected.region.id] ?? 20) + LINE)]
     : (state.caret ?? [36, snap(contentBottom() + LINE)]);
-  insertRegion({
+  const id = insertRegion({
     kind: "plot3d",
     at,
     size: [...DEFAULT_SIZE_3D],
     series: [surfaceToStart()],
   });
+  openPlotPopover(id);
+  return id;
 }
 
 /** A function `f(x, y) :=` to plot as `f(x, y)` over ranges for its parameters, or sin(x)·cos(y). */
@@ -528,10 +531,10 @@ function surfaceToStart(): Series3 {
   };
 }
 
-/** Double-click or Enter on a 3D plot: its series, ready to type in. */
+/** Double-click or Enter on a 3D plot: its series in a popover, ready to type in. */
 export function editPlot3d(id: string) {
-  setState({ selection: [id], caret: null, inspector: true });
-  setTimeout(() => document.querySelector<HTMLInputElement>(".plot-series input")?.focus(), 30);
+  setState({ selection: [id], caret: null });
+  openPlotPopover(id);
 }
 
 /** Right-click ▸ Copy as Image: the plot as drawn, as a PNG. */
@@ -558,7 +561,7 @@ export async function copyPlot3dImage(id: string) {
 }
 
 /** Inspector ▸ 3D Plot: each series, then the axis units. */
-export function Plot3DFields(props: { r: Region }) {
+export function Plot3DFields(props: { r: Region; compact?: boolean }) {
   const list = () => series3Of(props.r);
   const write = (next: Series3[]) =>
     updateRegion(props.r.id, (d) => {
@@ -692,13 +695,15 @@ export function Plot3DFields(props: { r: Region }) {
                 </Field>
               </div>
             </Show>
-            <Field label={t("plot3d.label")}>
-              <Text
-                value={s().label}
-                placeholder={t("plot3d.seriesPlaceholder")}
-                onCommit={(v) => set(i, { label: v })}
-              />
-            </Field>
+            <Show when={!props.compact}>
+              <Field label={t("plot3d.label")}>
+                <Text
+                  value={s().label}
+                  placeholder={t("plot3d.seriesPlaceholder")}
+                  onCommit={(v) => set(i, { label: v })}
+                />
+              </Field>
+            </Show>
             <Show when={view()?.series[i]?.error}>
               <div class="err">{view()!.series[i].error}</div>
             </Show>
@@ -708,20 +713,22 @@ export function Plot3DFields(props: { r: Region }) {
       <button class="btn insp-add" onClick={() => write([...list(), { surface: "" }])}>
         {t("plot3d.addSeries")}
       </button>
-      <div class="insp-row">
-        <Index each={["x", "y", "z"]}>
-          {(a, k) => (
-            <Field label={t("plot3d.axisUnit", { axis: a() })}>
-              <Text
-                value={axes()[a()]?.unit}
-                mono
-                placeholder={view()?.units[k] || t("plot3d.auto")}
-                onCommit={(v) => setUnit(a(), v)}
-              />
-            </Field>
-          )}
-        </Index>
-      </div>
+      <Show when={!props.compact}>
+        <div class="insp-row">
+          <Index each={["x", "y", "z"]}>
+            {(a, k) => (
+              <Field label={t("plot3d.axisUnit", { axis: a() })}>
+                <Text
+                  value={axes()[a()]?.unit}
+                  mono
+                  placeholder={view()?.units[k] || t("plot3d.auto")}
+                  onCommit={(v) => setUnit(a(), v)}
+                />
+              </Field>
+            )}
+          </Index>
+        </div>
+      </Show>
     </>
   );
 }

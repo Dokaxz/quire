@@ -4253,6 +4253,66 @@ a.xref-missing {
   color: var(--muted);
 }
 
+/* a plot's series and domain, under the plot */
+.plot-popover {
+  position: fixed;
+  z-index: 120;
+  width: 320px;
+  max-height: 60vh;
+  flex: none;
+  overflow-y: auto;
+  padding: 8px 12px 10px;
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-panel);
+  background: var(--chrome);
+  color: var(--chrome-ink);
+  box-shadow: var(--shadow-dialog);
+  font:
+    12px -apple-system,
+    system-ui,
+    sans-serif;
+}
+
+.plot-popover-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+
+.insp-link-more {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--muted);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Inspector ▸ Position: the heading is a button that opens it */
+.insp-disclosure {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.insp-position h3 {
+  margin-bottom: 0;
+}
+
+.insp-position h3 + div {
+  margin-top: 8px;
+}
+
 /* what can be double-clicked on a plot or caption shows it */
 .caption-num,
 .plot-titles text,
