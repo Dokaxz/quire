@@ -193,8 +193,8 @@ SolidJS with fine-grained signals and stores, plain CSS, no component library. F
 |---|---|
 | `docs/` | This documentation; see [README.md](README.md). |
 | `schema/quire-1.schema.json` | JSON Schema for `document.json`. |
-| `tools/build-math-font.py` | Builds `app/src/fonts/QuireMath.ttf` from STIX Two Math. |
-| `tools/build-text-font.py` | Builds `app/src/fonts/QuireText-*.ttf` (Regular, Italic, Bold, Bold Italic) from STIX Two Text, the text face of typeset documents, and with `--sans` `QuireSans-*.ttf` from Source Sans 3, the Sans preset (sources and versions in the script). Plain TrueType, not WOFF: WebKitGTK passes a WOFF to FreeType undecoded, and Skia's PDF export then writes Type 3 glyphs instead of embedding the font. All the bundled fonts are under the SIL Open Font License (`app/src/fonts/OFL.txt`). |
+| `tools/build-math-font.py` | Builds `app/src/fonts/QuireMath.woff` from STIX Two Math. |
+| `tools/build-text-font.py` | Builds `app/src/fonts/QuireText-*.woff` (Regular, Italic, Bold, Bold Italic) from STIX Two Text, the text face of typeset documents, and with `--sans` `QuireSans-*.woff` from Source Sans 3, the Sans preset (sources and versions in the script). All the bundled fonts are under the SIL Open Font License (`app/src/fonts/OFL.txt`). |
 | `app/e2e/` | Playwright tests. |
 | `app/screenshots/` | Playwright script (`npm --prefix app run screenshots`) that captures `docs/images/`. |
 | `.github/workflows/ci.yml` | Tests on every push and pull request. |

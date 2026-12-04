@@ -392,6 +392,15 @@ fn fonts(doc: &Document) -> TestResult<Vec<(String, String, String, usize)>> {
                 file = (String::from_utf8_lossy(kind).into_owned(), len);
             }
         }
+        // a Type 3 font carries its glyphs as content streams: their size is what it adds
+        if let Some(procs) = dict.get(b"CharProcs").ok().and_then(|p| dict_of(doc, p)) {
+            let len = procs
+                .iter()
+                .filter_map(|(_, o)| doc.dereference(o).ok()?.1.as_stream().ok())
+                .map(|s| s.decompressed_content().map(|c| c.len()).unwrap_or(s.content.len()))
+                .sum();
+            file = ("CharProcs".to_string(), len);
+        }
         let base = base.split_once('+').map_or(base.as_str(), |(_, n)| n).to_string();
         found.push((base, subtype, file.0, file.1));
     }
@@ -524,11 +533,15 @@ fn summary(doc: &Document) -> String {
     )
 }
 
-/// A document set in Quire Sans (the Sans preset) embeds the sans in every style it uses, as
-/// small TrueType subsets, and no Quire Text: the export waits for the faces the document chose.
+/// A document set in Quire Sans (the Sans preset) is drawn in the sans in every style it uses, and
+/// no Quire Text: the export waits for the faces the document chose. On macOS they are embedded as
+/// small TrueType subsets. On Linux WebKitGTK prints with Skia, whose build in WebKit has no font
+/// subsetter (`SK_PDF_USE_HARFBUZZ_SUBSET` is not defined) and which won't embed a WOFF as it is:
+/// the bundled WOFF faces come out as Type 3 fonts holding only the glyphs used, so they stay small
+/// (a TrueType face would be embedded whole). See docs/05-testing.md.
 #[test]
 #[ignore = "drives the desktop app; see the module comment"]
-fn a_sans_document_embeds_small_truetype_subsets_of_quire_sans() -> TestResult {
+fn a_sans_document_is_set_in_small_embedded_quire_sans() -> TestResult {
     let dir = std::env::temp_dir().join(format!("quire-sans-{}", std::process::id()));
     let input = dir.join("sans.quire");
     std::fs::create_dir_all(&input)?;
@@ -563,9 +576,15 @@ fn a_sans_document_embeds_small_truetype_subsets_of_quire_sans() -> TestResult {
     for style in ["QuireSans-Regular", "QuireSans-Italic", "QuireSans-Bold", "QuireSans-BoldItalic"] {
         assert!(styles.contains(style), "{style} embedded: {fonts:?}");
     }
-    for (name, _, file, len) in &sans {
-        assert_eq!(file, "FontFile2", "{name} as TrueType outlines");
-        assert!(*len < 40_000, "{name} is a subset, {len} bytes");
+    for (name, subtype, file, len) in &sans {
+        if cfg!(target_os = "macos") {
+            assert_eq!(file, "FontFile2", "{name} as TrueType outlines");
+            assert!(*len < 40_000, "{name} is a subset, {len} bytes");
+        } else {
+            assert_eq!(subtype, "Type3", "{name} as Type 3 glyphs: {fonts:?}");
+            assert_eq!(file, "CharProcs", "{name} embeds no font file: {fonts:?}");
+            assert!(*len < 40_000, "{name} holds only the glyphs used, {len} bytes");
+        }
     }
     assert!(fonts.iter().any(|f| f.0.starts_with("QuireMath")), "the math in Quire Math: {fonts:?}");
     assert!(!fonts.iter().any(|f| f.0.starts_with("QuireText")), "no serif text: {fonts:?}");

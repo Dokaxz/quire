@@ -19,6 +19,8 @@ What is tested where, how to run it, and what a good test looks like. CI (`.gith
 
 CI runs the PDF test on Linux (`ubuntu-24.04` for headless WebKitGTK, while `.github/workflows/release.yml` builds shipped Linux bundles on `ubuntu-22.04` for glibc 2.35 compatibility). When you change printing, `export.ts`, `print.rs` or `pdf.rs`, run it on a Mac too: macOS writes the PDF through AppKit, which CI doesn't cover.
 
+**Linux PDF fonts.** WebKitGTK prints with Skia (the PDF's producer is "Skia/PDF"), not Cairo, and WebKit's own Skia build doesn't define `SK_PDF_USE_HARFBUZZ_SUBSET` (`Source/ThirdParty/skia/CMakeLists.txt`), so Skia has no font subsetter: a TrueType face is embedded whole (Quire Math 729 KB, each Quire Sans style about 140 KB). It also won't embed a WOFF, which WebKitGTK passes to FreeType undecoded, so the bundled WOFF faces come out as Type 3 fonts holding only the glyphs used, which stay small. That is why the faces stay WOFF, and why the export test expects TrueType subsets on macOS and Type 3 on Linux, finding fonts through the pages' resources and naming a Type 3 font by its descriptor.
+
 ## 2. The README's pictures
 
 `npm --prefix app run screenshots` (`app/screenshots/`) opens the documents in `docs/examples/` and the built-in templates in the real app, in WebKit against `quire serve`, and writes `docs/images/`. It isn't part of `npm run e2e`. Run it after a visible change to the app and commit the pictures that changed.

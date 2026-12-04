@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build app/src/fonts/QuireMath.ttf from STIX Two Math (SIL Open Font License 1.1).
+"""Build app/src/fonts/QuireMath.woff from STIX Two Math (SIL Open Font License 1.1).
 
     python3 tools/build-math-font.py path/to/STIXTwoMath-Regular.otf
 
@@ -89,11 +89,9 @@ def main() -> None:
     rename(font)
     if "DSIG" in font:
         del font["DSIG"]
-    out = Path(__file__).resolve().parent.parent / "app" / "src" / "fonts" / "QuireMath.ttf"
+    out = Path(__file__).resolve().parent.parent / "app" / "src" / "fonts" / "QuireMath.woff"
     out.parent.mkdir(parents=True, exist_ok=True)
-    # plain TrueType, not WOFF: WebKitGTK hands a WOFF to FreeType as it is, and Skia's PDF
-    # export then draws its glyphs as Type 3 outlines instead of embedding the font
-    font.flavor = None
+    font.flavor = "woff"
     font.save(out)
     print(f"{out} ({out.stat().st_size // 1024} KB, {len(font.getGlyphOrder())} glyphs)")
 
