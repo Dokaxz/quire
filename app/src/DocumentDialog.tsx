@@ -1,4 +1,4 @@
-// Document settings… and Page setup…: the document-wide fields, in dialogs of their own.
+// Document settings and Page setup: the document-wide fields, in dialogs of their own.
 import { createSignal, For, type JSX, onCleanup, onMount, Show } from "solid-js";
 import { useModal } from "./a11y";
 import { addBackground, pickAsset, setDocumentDisplay } from "./actions";

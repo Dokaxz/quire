@@ -186,7 +186,7 @@ test("Edit Footer from ⌘K edits the footer of the page in view", async ({ page
 
 test("Page setup shows what is typed on the page, and hands over to the header editor", async ({ page }) => {
   await openDoc(page, { header: { left: "{title}" } });
-  const setup = page.getByRole("dialog", { name: "Page setup…" });
+  const setup = page.getByRole("dialog", { name: "Page setup" });
   await page.evaluate(() =>
     (window as unknown as { __quire: { runCommand: (id: string) => void } }).__quire.runCommand("page_setup"),
   );
@@ -345,7 +345,7 @@ test("distance from the edge moves the band's text, apart from the margins", asy
   await page.evaluate(() =>
     (window as unknown as { __quire: { runCommand: (id: string) => void } }).__quire.runCommand("page_setup"),
   );
-  const setup = page.getByRole("dialog", { name: "Page setup…" });
+  const setup = page.getByRole("dialog", { name: "Page setup" });
   await setup.getByLabel("From top mm").fill("5");
   await page.keyboard.press("Enter");
   await expect.poll(fromTop).toBeCloseTo((5 * 96) / 25.4, 0);

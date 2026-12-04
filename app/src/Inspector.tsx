@@ -5,26 +5,12 @@ import { createComputed, createSignal, For, type JSX, Match, on, Show, Switch, o
 import { openDocumentSettings, openPageSetup } from "./DocumentDialog";
 import { setResultDisplay } from "./actions";
 import { displayLabel, documentDisplay, ownDisplay, RESULT_DISPLAYS, type ResultDisplay } from "./resultDisplay";
-import {
-  commitEditing,
-  layout,
-  localized,
-  state,
-  updateRegion,
-  withLocalized,
-} from "./store";
+import { commitEditing, layout, localized, state, updateRegion, withLocalized } from "./store";
 import { DEFAULT_SIZE, PlotFields } from "./Plot";
 import { DEFAULT_SIZE_3D, Plot3DFields } from "./Plot3D";
 import { type Key, t } from "./i18n";
 import type { Region } from "./types";
-import {
-  bodySize,
-  type FontPreset,
-  PRESETS,
-  type PresetInfo,
-  presetOf,
-  SERIF_FONT,
-} from "./typography";
+import { bodySize, type FontPreset, PRESETS, type PresetInfo, presetOf, SERIF_FONT } from "./typography";
 
 const lang = () => state.doc.meta?.lang;
 
@@ -480,10 +466,10 @@ function RegionTab() {
           <Show when={state.selection.length === 0}>
             <div class="insp-setup">
               <button class="insp-link" onClick={openDocumentSettings}>
-                {t("setup.documentTitle")}
+                {t("setup.documentTitle")}…
               </button>
               <button class="insp-link" onClick={openPageSetup}>
-                {t("setup.pageTitle")}
+                {t("setup.pageTitle")}…
               </button>
             </div>
           </Show>

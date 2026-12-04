@@ -1,4 +1,4 @@
-// Document settings… and Page setup… are dialogs (#159): opened from the palette, the right-click
+// Document settings and Page setup are dialogs (#159): opened from the palette, the right-click
 // menu and the empty Inspector; edits apply as they are made.
 import { mkdirSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
@@ -21,7 +21,7 @@ test("Document settings from the palette changes the title and closes with Escap
   await page.keyboard.press("Meta+k");
   await page.getByRole("dialog", { name: "Command palette" }).getByRole("combobox").fill("document settings");
   await page.keyboard.press("Enter");
-  const dialog = page.getByRole("dialog", { name: "Document settings…" });
+  const dialog = page.getByRole("dialog", { name: "Document settings" });
   await expect(dialog).toBeVisible();
   mkdirSync(SHOTS, { recursive: true });
   await page.screenshot({ path: `${SHOTS}/document-dialog.png` });
@@ -41,7 +41,7 @@ test("Page setup from the right-click menu changes the orientation", async ({ pa
   await blank(page);
   await page.mouse.click(700, 300, { button: "right" });
   await page.getByRole("menuitem", { name: "Page Setup…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Page setup…" });
+  const dialog = page.getByRole("dialog", { name: "Page setup" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Edit header and footer" })).toBeVisible();
   mkdirSync(SHOTS, { recursive: true });
@@ -64,9 +64,9 @@ test("the Inspector with nothing selected offers both dialogs", async ({ page })
   // WebKit doesn't focus a clicked button, so open it from the keyboard
   await insp.getByRole("button", { name: "Page setup…" }).focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("dialog", { name: "Page setup…" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Page setup" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(insp.getByRole("button", { name: "Page setup…" })).toBeFocused();
   await insp.getByRole("button", { name: "Document settings…" }).click();
-  await expect(page.getByRole("dialog", { name: "Document settings…" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Document settings" })).toBeVisible();
 });

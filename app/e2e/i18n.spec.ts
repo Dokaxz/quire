@@ -65,7 +65,7 @@ test("the interface switches to Portuguese and back without a reload", async ({ 
 
   // the Document settings dialog
   await page.keyboard.press("Alt+Meta+,");
-  const docDialog = page.getByRole("dialog", { name: "Configurações do documento…", exact: true });
+  const docDialog = page.getByRole("dialog", { name: "Configurações do documento", exact: true });
   await expect(docDialog).toBeVisible();
   await expect(docDialog.getByRole("heading", { name: "Propriedades", exact: true })).toBeVisible();
   await expect(docDialog.getByRole("heading", { name: "Resultados", exact: true })).toBeVisible();
@@ -79,7 +79,7 @@ test("the interface switches to Portuguese and back without a reload", async ({ 
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page.getByRole("button", { name: "Insert", exact: true })).toBeVisible();
   await page.keyboard.press("Alt+Meta+,");
-  const docEn = page.getByRole("dialog", { name: "Document settings…", exact: true });
+  const docEn = page.getByRole("dialog", { name: "Document settings", exact: true });
   await expect(docEn).toBeVisible();
   await expect(docEn.getByRole("heading", { name: "Results", exact: true })).toBeVisible();
 });
