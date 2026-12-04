@@ -25,6 +25,9 @@ test("notes beside stacked formulas start at the same x; a formula elsewhere kee
     // the same left edge, whatever the page did while the Inspector opened
     await region.click({ button: "right" });
     await page.keyboard.press("Escape");
+    // X is in the Inspector's Position section, which starts closed
+    const position = page.locator(".inspector").getByRole("button", { name: "Position" });
+    if ((await position.getAttribute("aria-expanded")) === "false") await position.click();
     await page.getByLabel("X", { exact: true }).fill(String(x));
     await page.keyboard.press("Enter");
     return region;
