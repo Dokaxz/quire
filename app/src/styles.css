@@ -6634,3 +6634,10 @@ body.resizing-sidebar {
     display: none;
   }
 }
+
+/* the first series in the plot popover starts the panel: no rule above it */
+.plot-popover .insp-sub:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}

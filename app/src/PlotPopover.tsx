@@ -31,15 +31,18 @@ function Panel(props: { id: string }) {
     if (restoreFocus) focusCanvas();
   };
 
-  /** Under the plot, or above it when it would run off the window; kept inside the window. */
+  /** Under the plot, or above it when it would run off the canvas; kept inside the canvas (never over the toolbar). */
   const place = () => {
     const plot = document.querySelector<HTMLElement>(`[data-region="${CSS.escape(props.id)}"]`);
     if (!plot || !el) return;
     const at = plot.getBoundingClientRect();
     el.style.maxHeight = "";
     const { width, height } = el.getBoundingClientRect();
-    const roomBelow = window.innerHeight - at.bottom - 16;
-    const roomAbove = at.top - 16;
+    const pane = document.querySelector(".canvas-pane")?.getBoundingClientRect();
+    const paneTop = pane?.top ?? 0;
+    const paneBottom = pane?.bottom ?? window.innerHeight;
+    const roomBelow = paneBottom - at.bottom - 16;
+    const roomAbove = at.top - paneTop - 16;
     // below if it fits, else above if it fits, else the side with more room, scrolling
     const under = height <= roomBelow || (height > roomAbove && roomBelow >= roomAbove);
     const room = Math.max(120, under ? roomBelow : roomAbove);
@@ -47,7 +50,7 @@ function Panel(props: { id: string }) {
     const used = Math.min(height, room);
     const top = under ? at.bottom + 8 : at.top - used - 8;
     el.style.left = `${Math.max(8, Math.min(at.left, window.innerWidth - width - 8))}px`;
-    el.style.top = `${Math.max(8, top)}px`;
+    el.style.top = `${Math.max(paneTop + 8, top)}px`;
     el.style.visibility = "visible";
   };
   // the page moves under it (scrolling, zoom, the plot resized or moved): it follows
