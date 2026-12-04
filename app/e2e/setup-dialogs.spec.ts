@@ -2,7 +2,6 @@
 // menu and the empty Inspector; edits apply as they are made.
 import { expect, type Page, test } from "@playwright/test";
 
-
 async function blank(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: /Blank document/ }).click();
