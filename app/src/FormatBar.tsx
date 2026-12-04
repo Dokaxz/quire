@@ -49,6 +49,7 @@ import {
 import { STRUCTURES, SYMBOLS, type Sym } from "./symbols";
 import { Chevron, Icon } from "./icons";
 import { fontStack, PRESETS, presetOf, SERIF_FONT } from "./typography";
+import { type Key, t } from "./i18n";
 
 // never steal focus from the editor, except to type into a field (the link address)
 const keep = (e: MouseEvent) => {
@@ -272,16 +273,21 @@ const icon = (d: string) => (
 // Text & paragraph
 // ---------------------------------------------------------------------------
 
-const STYLES: [BlockStyle, string][] = [
-  ["body", "Body"],
-  ["title", "Title"],
-  ["h1", "Heading 1"],
-  ["h2", "Heading 2"],
-  ["h3", "Heading 3"],
-  ["h4", "Heading 4"],
-  ["h5", "Heading 5"],
-  ["h6", "Heading 6"],
+const STYLES: [BlockStyle, Key][] = [
+  ["body", "format.style.body"],
+  ["title", "format.style.title"],
+  ["h1", "format.style.h1"],
+  ["h2", "format.style.h2"],
+  ["h3", "format.style.h3"],
+  ["h4", "format.style.h4"],
+  ["h5", "format.style.h5"],
+  ["h6", "format.style.h6"],
 ];
+/** The current paragraph style's name. */
+const styleName = () => {
+  const k = STYLES.find(([s]) => s === currentStyle())?.[1];
+  return k ? t(k) : "";
+};
 const COLORS = [
   "#1b1d22",
   "#6b7280",
@@ -294,7 +300,18 @@ const COLORS = [
   "#c2185b",
   "#0f766e",
 ];
-const COLOR_NAMES = ["Automatic", "Grey", "Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Pink", "Teal"];
+const COLOR_NAMES: Key[] = [
+  "format.colour.automatic",
+  "format.colour.grey",
+  "format.colour.red",
+  "format.colour.orange",
+  "format.colour.yellow",
+  "format.colour.green",
+  "format.colour.blue",
+  "format.colour.purple",
+  "format.colour.pink",
+  "format.colour.teal",
+];
 const SIZES = [7, 8, 9, 10, 11, 12, 14, 16, 18, 24, 32];
 const ALIGN_ICONS: Record<Align, string> = {
   left: "M2 3h12M2 6.5h8M2 10h12M2 13.5h8",
@@ -364,10 +381,10 @@ function TextGroup() {
   return (
     <div class="fb-group">
       <Dropdown
-        title="Paragraph style"
-        name={`Paragraph style${editing() ? `: ${STYLES.find(([s]) => s === currentStyle())?.[1] ?? ""}` : ""}`}
+        title={t("format.paragraphStyle")}
+        name={editing() ? t("format.paragraphStyleNamed", { style: styleName() }) : t("format.paragraphStyle")}
         kind="menu"
-        label={<span class="fb-style">{editing() ? STYLES.find(([s]) => s === currentStyle())?.[1] : "Style"}</span>}
+        label={<span class="fb-style">{editing() ? styleName() : t("format.style")}</span>}
       >
         {(close) => (
           <For each={STYLES}>
@@ -382,50 +399,68 @@ function TextGroup() {
                   void applyText(commands.style(s));
                 }}
               >
-                {label}
+                {t(label)}
               </button>
             )}
           </For>
         )}
       </Dropdown>
-      <Btn title="Bold  ⌘B" active={markActive("strong")} onClick={() => applyText(commands.bold)}>
+      <Btn title={`${t("format.bold")}  ⌘B`} active={markActive("strong")} onClick={() => applyText(commands.bold)}>
         <b>B</b>
       </Btn>
-      <Btn title="Italic  ⌘I" active={markActive("em")} onClick={() => applyText(commands.italic)}>
+      <Btn title={`${t("format.italic")}  ⌘I`} active={markActive("em")} onClick={() => applyText(commands.italic)}>
         <i class="serif">I</i>
       </Btn>
-      <Btn title="Underline  ⌘U" active={markActive("underline")} onClick={() => applyText(commands.underline)}>
+      <Btn
+        title={`${t("format.underline")}  ⌘U`}
+        active={markActive("underline")}
+        onClick={() => applyText(commands.underline)}
+      >
         <u>U</u>
       </Btn>
-      <Btn title="Strikethrough" active={markActive("strike")} onClick={() => applyText(commands.strike)}>
+      <Btn title={t("format.strikethrough")} active={markActive("strike")} onClick={() => applyText(commands.strike)}>
         <s>S</s>
       </Btn>
-      <Btn title="Superscript" hiddenLabel active={markActive("sup")} onClick={() => applyText(commands.sup)}>
+      <Btn
+        title={t("format.superscript")}
+        hiddenLabel
+        active={markActive("sup")}
+        onClick={() => applyText(commands.sup)}
+      >
         <span aria-hidden="true">
           x<sup>2</sup>
         </span>
       </Btn>
-      <Btn title="Subscript" hiddenLabel active={markActive("sub")} onClick={() => applyText(commands.sub)}>
+      <Btn title={t("format.subscript")} hiddenLabel active={markActive("sub")} onClick={() => applyText(commands.sub)}>
         <span aria-hidden="true">
           x<sub>2</sub>
         </span>
       </Btn>
-      <Btn title="Code" active={markActive("code")} onClick={() => applyText(commands.code)}>
+      <Btn title={t("format.code")} active={markActive("code")} onClick={() => applyText(commands.code)}>
         {icon("M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5")}
       </Btn>
       <LinkButton />
       {/* the two features that make a report's prose live, otherwise only a shortcut away (#154) */}
-      <Btn title="Inline math  ⇧⌘M" disabled={!editing()} hiddenLabel onClick={() => runAppCommand("insert_math")}>
+      <Btn
+        title={`${t("format.inlineMath")}  ⇧⌘M`}
+        disabled={!editing()}
+        hiddenLabel
+        onClick={() => runAppCommand("insert_math")}
+      >
         <span class="fb-glyph" aria-hidden="true">
           √<i>x</i>
         </span>
       </Btn>
-      <Btn title="Cross-reference  ⇧⌘R" disabled={!editing()} onClick={() => runAppCommand("insert_ref")}>
+      <Btn
+        title={`${t("format.crossReference")}  ⇧⌘R`}
+        disabled={!editing()}
+        onClick={() => runAppCommand("insert_ref")}
+      >
         {icon("M3 6h10M3 10h10M6.5 3L5.5 13M10.5 3l-1 10")}
       </Btn>
       <Dropdown
-        title="Text colour"
-        name="Text colour"
+        title={t("format.textColour")}
+        name={t("format.textColour")}
         kind="menu"
         label={<span class="fb-swatch" style={{ background: (currentMarkAttr("color") as string) ?? "#1b1d22" }} />}
       >
@@ -436,9 +471,9 @@ function TextGroup() {
                 <button
                   class="fb-swatch big"
                   style={{ background: c }}
-                  title={COLOR_NAMES[i()]}
+                  title={t(COLOR_NAMES[i()])}
                   role="menuitemradio"
-                  aria-label={COLOR_NAMES[i()]}
+                  aria-label={t(COLOR_NAMES[i()])}
                   aria-checked={((currentMarkAttr("color") as string | null) ?? COLORS[0]) === c}
                   onClick={() => {
                     close();
@@ -452,10 +487,14 @@ function TextGroup() {
       </Dropdown>
       <FontMenu />
       <Dropdown
-        title="Font size"
-        name={`Font size${currentMarkAttr("size") ? `: ${currentMarkAttr("size")} pt` : ""}`}
+        title={t("format.fontSize")}
+        name={
+          currentMarkAttr("size")
+            ? t("format.fontSizeNamed", { size: String(currentMarkAttr("size")) })
+            : t("format.fontSize")
+        }
         kind="menu"
-        label={<span class="fb-num">{(currentMarkAttr("size") as number | null) ?? "Size"}</span>}
+        label={<span class="fb-num">{(currentMarkAttr("size") as number | null) ?? t("format.size")}</span>}
       >
         {(close) => (
           <>
@@ -468,7 +507,7 @@ function TextGroup() {
                 void applyText(commands.size(null));
               }}
             >
-              Default
+              {t("format.default")}
             </button>
             <For each={SIZES}>
               {(sz) => (
@@ -482,7 +521,7 @@ function TextGroup() {
                     void applyText(commands.size(sz));
                   }}
                 >
-                  {sz} pt
+                  {t("format.points", { size: String(sz) })}
                 </button>
               )}
             </For>
@@ -496,7 +535,7 @@ function TextGroup() {
 /** A family as the Font menu names it: the presets by their short names, a system font by its own. */
 const fontLabel = (font: string | null) => {
   const p = font ? PRESETS.find((q) => q.id === presetOf(font)) : undefined;
-  return !font ? "Font" : p && p.id !== "custom" ? p.label.replace(/ \(.*\)$/, "") : font;
+  return !font ? t("format.font") : p && p.id !== "custom" ? t(p.key).replace(/ \(.*\)$/, "") : font;
 };
 
 /**
@@ -515,8 +554,8 @@ function FontMenu() {
   };
   return (
     <Dropdown
-      title="Font"
-      name={`Font${font() ? `: ${fontLabel(font())}` : ""}`}
+      title={t("format.font")}
+      name={font() ? t("format.fontNamed", { font: fontLabel(font()) }) : t("format.font")}
       kind="menu"
       class="fb-font-pop"
       onOpen={() => {
@@ -538,7 +577,7 @@ function FontMenu() {
             aria-checked={!font()}
             onClick={() => pick(close, null)}
           >
-            Document font
+            {t("format.documentFont")}
           </button>
           <For each={PRESETS.filter((p) => p.id !== "custom")}>
             {(p) => {
@@ -552,7 +591,7 @@ function FontMenu() {
                   style={{ "font-family": fontStack(name) }}
                   onClick={() => pick(close, name)}
                 >
-                  {p.label}
+                  {t(p.key)}
                 </button>
               );
             }}
@@ -568,13 +607,13 @@ function FontMenu() {
               requestAnimationFrame(() => field?.select());
             }}
           >
-            {presetOf(font()) === "custom" ? `Custom: ${font()}` : "Custom…"}
+            {presetOf(font()) === "custom" ? t("format.customNamed", { font: font() ?? "" }) : t("format.custom")}
           </button>
           <Show when={typing()}>
             <form
               class="fb-font-custom"
               role="group"
-              aria-label="Custom font"
+              aria-label={t("format.customFont")}
               onSubmit={(e) => {
                 e.preventDefault();
                 const f = custom().trim();
@@ -584,8 +623,8 @@ function FontMenu() {
               <input
                 ref={field}
                 type="text"
-                aria-label="Font family"
-                placeholder="Arial"
+                aria-label={t("format.fontFamily")}
+                placeholder="Arial" // i18n-ignore
                 spellcheck={false}
                 value={custom()}
                 style={{ "font-family": custom().trim() ? fontStack(custom()) : undefined }}
@@ -597,7 +636,7 @@ function FontMenu() {
                 }
               />
               <button type="submit" class="fb-item" disabled={!custom().trim()}>
-                Apply
+                {t("format.apply")}
               </button>
             </form>
           </Show>
@@ -612,8 +651,8 @@ function LinkButton() {
   const [href, setHref] = createSignal("");
   return (
     <Dropdown
-      title="Link"
-      name={currentLink() ? "Edit link" : "Link"}
+      title={t("format.link")}
+      name={currentLink() ? t("format.editLink") : t("format.link")}
       class="fb-link-pop"
       disabled={!activeView()}
       label={icon(
@@ -633,8 +672,8 @@ function LinkButton() {
         >
           <input
             type="text"
-            aria-label="Link address"
-            placeholder="https://… or #heading"
+            aria-label={t("format.linkAddress")}
+            placeholder={t("format.linkPlaceholder")}
             spellcheck={false}
             value={href()}
             ref={(el) => requestAnimationFrame(() => el.select())}
@@ -645,7 +684,7 @@ function LinkButton() {
             }
           />
           <button type="submit" class="fb-item" disabled={!href().trim()}>
-            {currentLink() ? "Change" : "Link"}
+            {currentLink() ? t("format.change") : t("format.link")}
           </button>
           <button
             type="button"
@@ -656,7 +695,7 @@ function LinkButton() {
               run(commands.link(null));
             }}
           >
-            Remove link
+            {t("format.removeLink")}
           </button>
         </form>
       )}
@@ -670,7 +709,16 @@ function ParagraphGroup() {
       <For each={["left", "center", "right", "justify"] as Align[]}>
         {(a) => (
           <Btn
-            title={{ left: "Align left", center: "Centre", right: "Align right", justify: "Justify" }[a]}
+            title={t(
+              (
+                {
+                  left: "format.alignLeft",
+                  center: "format.centre",
+                  right: "format.alignRight",
+                  justify: "format.justify",
+                } as const
+              )[a],
+            )}
             active={!!activeView() && currentAlign() === a}
             onClick={() => applyText(commands.align(a))}
           >
@@ -678,10 +726,18 @@ function ParagraphGroup() {
           </Btn>
         )}
       </For>
-      <Btn title="Bulleted list" active={listActive("bullet")} onClick={() => applyText(commands.bulletList)}>
+      <Btn
+        title={t("format.bulletedList")}
+        active={listActive("bullet")}
+        onClick={() => applyText(commands.bulletList)}
+      >
         {icon("M5.5 4h8.5M5.5 8h8.5M5.5 12h8.5M2.5 4h.1M2.5 8h.1M2.5 12h.1")}
       </Btn>
-      <Btn title="Numbered list" active={listActive("ordered")} onClick={() => applyText(commands.orderedList)}>
+      <Btn
+        title={t("format.numberedList")}
+        active={listActive("ordered")}
+        onClick={() => applyText(commands.orderedList)}
+      >
         {icon("M6 4h8M6 8h8M6 12h8M2 3.2l.9-.7v3M1.9 7.3c.3-.5 1.6-.5 1.6.3 0 .6-1.6 1.3-1.6 1.9h1.7")}
       </Btn>
     </div>
@@ -724,10 +780,11 @@ function StructuresGallery(props: { close: () => void }) {
   );
 }
 
-const SYMBOL_TABS = [
-  ...SYMBOLS.map((c) => [c.id, c.title] as const),
-  ["constants", "Constants"] as const,
-  ["units", "Units"] as const,
+/** The symbol sets' tabs: the catalogue's sets, then constants and units. */
+const symbolTabs = (): [string, string][] => [
+  ...SYMBOLS.map((c): [string, string] => [c.id, c.title]),
+  ["constants", t("format.constants")],
+  ["units", t("format.units")],
 ];
 const [symbolTab, setSymbolTab] = createSignal<string>("greek");
 
@@ -745,8 +802,8 @@ function SymbolsGallery(props: { close: () => void }) {
   };
   return (
     <div class="gallery symbols">
-      <div class="gallery-tabs" role="tablist" aria-label="Symbol sets">
-        <For each={SYMBOL_TABS}>
+      <div class="gallery-tabs" role="tablist" aria-label={t("format.symbolSets")}>
+        <For each={symbolTabs()}>
           {([id, title]) => (
             <button
               classList={{ on: symbolTab() === id }}
@@ -815,8 +872,8 @@ function EquationGroup() {
   return (
     <div class="fb-group">
       <Dropdown
-        title="Fractions, roots, integrals, matrices"
-        popName="Structures"
+        title={t("format.structuresTitle")}
+        popName={t("format.structures")}
         class="wide"
         onOpen={loadPreviews}
         label={
@@ -824,15 +881,15 @@ function EquationGroup() {
             <span class="math-font" aria-hidden="true">
               ∑
             </span>{" "}
-            Structures
+            {t("format.structures")}
           </span>
         }
       >
         {(close) => <StructuresGallery close={close} />}
       </Dropdown>
       <Dropdown
-        title="Symbols, constants and units (\name)"
-        popName="Symbols"
+        title={t("format.symbolsTitle")}
+        popName={t("format.symbols")}
         class="wide"
         onOpen={loadLibrary}
         label={
@@ -840,7 +897,7 @@ function EquationGroup() {
             <span class="math-font" aria-hidden="true">
               Ω
             </span>{" "}
-            Symbols
+            {t("format.symbols")}
           </span>
         }
       >
@@ -854,13 +911,13 @@ function EquationGroup() {
 // Arrange
 // ---------------------------------------------------------------------------
 
-const ARRANGE: [AlignMode, string, string][] = [
-  ["left", "Align left edges", "M2 2v12M4 4h8M4 8h5M4 12h9"],
-  ["hcenter", "Align centres", "M8 2v12M4 4h8M5.5 8h5M3.5 12h9"],
-  ["right", "Align right edges", "M14 2v12M4 4h8M7 8h5M3 12h9"],
-  ["top", "Align tops", "M2 2h12M4 4v8M8 4v5M12 4v9"],
-  ["vcenter", "Align middles", "M2 8h12M4 4v8M8 5.5v5M12 3.5v9"],
-  ["bottom", "Align bottoms", "M2 14h12M4 4v8M8 7v5M12 3v9"],
+const ARRANGE: [AlignMode, Key, string][] = [
+  ["left", "format.alignLeftEdges", "M2 2v12M4 4h8M4 8h5M4 12h9"],
+  ["hcenter", "format.alignCentres", "M8 2v12M4 4h8M5.5 8h5M3.5 12h9"],
+  ["right", "format.alignRightEdges", "M14 2v12M4 4h8M7 8h5M3 12h9"],
+  ["top", "format.alignTops", "M2 2h12M4 4v8M8 4v5M12 4v9"],
+  ["vcenter", "format.alignMiddles", "M2 8h12M4 4v8M8 5.5v5M12 3.5v9"],
+  ["bottom", "format.alignBottoms", "M2 14h12M4 4v8M8 7v5M12 3v9"],
 ];
 
 function ArrangeGroup() {
@@ -869,26 +926,34 @@ function ArrangeGroup() {
     <div class="fb-group">
       <For each={ARRANGE}>
         {([mode, title, d]) => (
-          <Btn title={title} disabled={n() < 2} onClick={() => alignRegions(state.selection, mode)}>
+          <Btn title={t(title)} disabled={n() < 2} onClick={() => alignRegions(state.selection, mode)}>
             {icon(d)}
           </Btn>
         )}
       </For>
-      <Btn title="Distribute horizontally" disabled={n() < 3} onClick={() => distributeRegions(state.selection, "x")}>
+      <Btn
+        title={t("format.distributeHorizontally")}
+        disabled={n() < 3}
+        onClick={() => distributeRegions(state.selection, "x")}
+      >
         {icon("M2 3v10M14 3v10M6 5h4v6H6z")}
       </Btn>
-      <Btn title="Distribute vertically" disabled={n() < 3} onClick={() => distributeRegions(state.selection, "y")}>
+      <Btn
+        title={t("format.distributeVertically")}
+        disabled={n() < 3}
+        onClick={() => distributeRegions(state.selection, "y")}
+      >
         {icon("M3 2h10M3 14h10M5 6h6v4H5z")}
       </Btn>
     </div>
   );
 }
 
-const GROUPS: { id: string; title: string; when: keyof ReturnType<typeof context>; Group: () => JSX.Element }[] = [
-  { id: "text", title: "Text", when: "text", Group: TextGroup },
-  { id: "paragraph", title: "Paragraph", when: "text", Group: ParagraphGroup },
-  { id: "equation", title: "Equation", when: "math", Group: EquationGroup },
-  { id: "arrange", title: "Arrange", when: "arrange", Group: ArrangeGroup },
+const GROUPS: { id: string; name: Key; when: keyof ReturnType<typeof context>; Group: () => JSX.Element }[] = [
+  { id: "text", name: "format.group.text", when: "text", Group: TextGroup },
+  { id: "paragraph", name: "format.group.paragraph", when: "text", Group: ParagraphGroup },
+  { id: "equation", name: "format.group.equation", when: "math", Group: EquationGroup },
+  { id: "arrange", name: "format.group.arrange", when: "arrange", Group: ArrangeGroup },
 ];
 /** When the window is too narrow, groups move into the ⋯ menu in this order. */
 const OVERFLOW_ORDER = ["arrange", "paragraph", "equation", "text"];
@@ -1011,13 +1076,13 @@ export function FormatBar() {
       classList={{ empty: empty(), "at-bottom": low() }}
       ref={bar}
       role={empty() ? undefined : "toolbar"}
-      aria-label={empty() ? undefined : "Format"}
+      aria-label={empty() ? undefined : t("format.toolbar")}
       onKeyDown={(e) => toolbarKeys(e, focusCanvas)}
     >
       <For each={GROUPS}>
         {(g) => (
           <Show when={inBar(g.id)}>
-            <div class="fb-slot" data-group={g.id} role="group" aria-label={g.title}>
+            <div class="fb-slot" data-group={g.id} role="group" aria-label={t(g.name)}>
               <g.Group />
             </div>
           </Show>
@@ -1030,15 +1095,15 @@ export function FormatBar() {
               <Icon name="more" />
             </span>
           }
-          title="More formatting"
-          name="More formatting"
+          title={t("format.more")}
+          name={t("format.more")}
           class="wide fb-more-pop"
         >
           {() => (
             <For each={live().filter((g) => !inBar(g.id))}>
               {(g) => (
-                <div class="fb-more-row" role="group" aria-label={g.title}>
-                  <span class="fb-more-title">{g.title}</span>
+                <div class="fb-more-row" role="group" aria-label={t(g.name)}>
+                  <span class="fb-more-title">{t(g.name)}</span>
                   <g.Group />
                 </div>
               )}

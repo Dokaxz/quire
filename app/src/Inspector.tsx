@@ -29,6 +29,7 @@ import {
 import { DEFAULT_SIZE, PlotFields } from "./Plot";
 import { DEFAULT_SIZE_3D, Plot3DFields } from "./Plot3D";
 import { defaultLabel } from "./labels";
+import { type Key, t } from "./i18n";
 import type { Doc, Region } from "./types";
 import {
   bodySize,
@@ -142,12 +143,12 @@ export function FontPicker(props: { value: string | undefined; onChange: (font: 
     ),
   );
   const preset = (): FontPreset => (customOpen() ? "custom" : presetOf(props.value));
-  const label = (p: PresetInfo) => (p.id === "serif" && props.plain ? props.plain : p.label);
+  const label = (p: PresetInfo) => (p.id === "serif" && props.plain ? props.plain : t(p.key));
   const sample = (p: PresetInfo) =>
     p.id === "serif" ? (props.plain ? undefined : `"${SERIF_FONT}"`) : p.font && `"${p.font}"`;
   return (
     <>
-      <Field label="Font">
+      <Field label={t("inspector.font")}>
         <select
           class="insp-input"
           value={preset()}
@@ -168,17 +169,17 @@ export function FontPicker(props: { value: string | undefined; onChange: (font: 
         </select>
       </Field>
       <Show when={preset() === "custom"}>
-        <Field label="Font family">
+        <Field label={t("inspector.fontFamily")}>
           <Text
             value={presetOf(props.value) === "custom" ? props.value : ""}
-            placeholder="Arial"
+            placeholder="Arial" // i18n-ignore
             onCommit={(v) => {
               if (!v) setCustomOpen(false);
               props.onChange(v);
             }}
           />
         </Field>
-        <p class="insp-hint">Uses the font installed on each reader's device; where it is missing, Quire Text.</p>
+        <p class="insp-hint">{t("inspector.fontCustomHint")}</p>
       </Show>
     </>
   );
@@ -208,7 +209,7 @@ function ChoiceFields(props: { r: Region }) {
     const n = Math.max(v?.header.length ?? 0, ...(v?.options.map((o) => o.cells.length) ?? []), 1);
     return [...Array(n).keys()].map((c) => [
       String(c + 1),
-      v?.header[c] ? `${c + 1} · ${v.header[c]}` : `Column ${c + 1}`,
+      v?.header[c] ? `${c + 1} · ${v.header[c]}` : t("inspector.columnNumber", { n: c + 1 }),
     ]);
   };
   const setSource = (kind: "table" | "list") =>
@@ -228,15 +229,15 @@ function ChoiceFields(props: { r: Region }) {
     });
   return (
     <>
-      <Field label="Name">
+      <Field label={t("inspector.name")}>
         <Text value={props.r.name as string | undefined} mono onCommit={(v) => updateRegion(id(), { name: v })} />
       </Field>
-      <Field label="Options from">
+      <Field label={t("inspector.optionsFrom")}>
         <Select<"table" | "list">
           value={fromList() ? "list" : "table"}
           options={[
-            ["table", "A table"],
-            ["list", "A list written here"],
+            ["table", t("inspector.optionsFromTable")],
+            ["list", t("inspector.optionsFromList")],
           ]}
           onChange={setSource}
         />
@@ -246,17 +247,17 @@ function ChoiceFields(props: { r: Region }) {
         fallback={
           <>
             <div class="insp-row">
-              <Field label="Table">
+              <Field label={t("inspector.table")}>
                 <Select<string>
                   value={String(props.r.source ?? "")}
                   options={[
-                    ["", tables().length ? "Choose…" : "No named tables"],
+                    ["", tables().length ? t("inspector.choose") : t("inspector.noNamedTables")],
                     ...tables().map((t): [string, string] => [t, t]),
                   ]}
                   onChange={(t) => updateRegion(id(), { source: t || undefined, value: undefined })}
                 />
               </Field>
-              <Field label="Shows column">
+              <Field label={t("inspector.showsColumn")}>
                 <Select<string>
                   value={String(props.r.column ?? 1)}
                   options={columns()}
@@ -265,12 +266,12 @@ function ChoiceFields(props: { r: Region }) {
               </Field>
             </div>
             <div class="insp-hint choice-hint">
-              {`${String(props.r.name ?? "") || "The variable"} holds the row picked: [1] is its first column, [2] the next. Name a table in its Inspector to list it here.`}
+              {t("inspector.choiceTableHint", { name: String(props.r.name ?? "") || t("inspector.theVariable") })}
             </div>
           </>
         }
       >
-        <Field label="Options">
+        <Field label={t("inspector.options")}>
           <textarea
             class="insp-input mono choice-options-field"
             rows={Math.min(8, Math.max(3, (props.r.options as string[]).length + 1))}
@@ -289,29 +290,25 @@ function ChoiceFields(props: { r: Region }) {
             }}
           />
         </Field>
-        <div class="insp-hint choice-hint">
-          One per line, with units if they have them (12 mm). Words in quotes: "S355".
-        </div>
+        <div class="insp-hint choice-hint">{t("inspector.choiceListHint")}</div>
       </Show>
-      <Field label="Number of the option as">
+      <Field label={t("inspector.optionNumberAs")}>
         <Text
           value={props.r.index as string | undefined}
           mono
-          placeholder="none"
+          placeholder={t("inspector.none")}
           onCommit={(v) => updateRegion(id(), { index: v || undefined })}
         />
       </Field>
       <div class="insp-hint choice-hint">
-        {fromList()
-          ? "Its place in the list, from 1."
-          : "Its row in the table, header included, so table[i, 3] reads that row."}
+        {fromList() ? t("inspector.optionNumberListHint") : t("inspector.optionNumberTableHint")}
       </div>
-      <Field label="Note">
+      <Field label={t("inspector.note")}>
         <Text value={props.r.note} name="note" onCommit={(v) => updateRegion(id(), { note: v || undefined })} />
       </Field>
       <Check
         checked={!!props.r.disabled}
-        label="Exclude from calculation"
+        label={t("inspector.exclude")}
         onChange={(on) => updateRegion(id(), { disabled: on || undefined })}
       />
     </>
@@ -334,35 +331,35 @@ function ColumnFields(props: { r: Region }) {
     });
   return (
     <div class="insp-sub">
-      <div class="insp-subtitle">Column {colName(c())}</div>
+      <div class="insp-subtitle">{t("inspector.column", { name: colName(c()) })}</div>
       <div class="insp-row">
-        <Field label="Align">
+        <Field label={t("inspector.align")}>
           <Select<string>
             value={col().align ?? ""}
             options={[
-              ["", "Automatic"],
-              ["left", "Left"],
-              ["center", "Centre"],
-              ["right", "Right"],
+              ["", t("inspector.automatic")],
+              ["left", t("inspector.left")],
+              ["center", t("inspector.centre")],
+              ["right", t("inspector.right")],
             ]}
             onChange={(v) => set({ align: (v || undefined) as Column["align"] })}
           />
         </Field>
-        <Field label="Width">
-          <Num value={col().width} placeholder="auto" onCommit={(v) => set({ width: v })} />
+        <Field label={t("inspector.width")}>
+          <Num value={col().width} placeholder={t("inspector.auto")} onCommit={(v) => set({ width: v })} />
         </Field>
       </div>
       <div class="insp-row">
-        <Field label="Unit" hint="e.g. kN, MPa">
+        <Field label={t("inspector.unit")} hint={t("inspector.unitHint")}>
           <Text
             value={col().unit}
             mono
-            placeholder="automatic"
+            placeholder={t("inspector.automaticLower")}
             onCommit={(v) => set({ unit: v.trim() || undefined })}
           />
         </Field>
-        <Field label="Decimals">
-          <Num value={col().decimals} placeholder="table" onCommit={(v) => set({ decimals: v })} />
+        <Field label={t("inspector.decimals")}>
+          <Num value={col().decimals} placeholder={t("inspector.tableLower")} onCommit={(v) => set({ decimals: v })} />
         </Field>
       </div>
     </div>
@@ -384,16 +381,16 @@ export function Section(props: { title: string; children: JSX.Element }) {
 
 function CaptionFields(props: { r: Region }) {
   return (
-    <Section title="Caption">
+    <Section title={t("inspector.caption")}>
       <Check
         checked={!!props.r.caption}
-        label="Show a numbered caption"
+        label={t("inspector.showCaption")}
         onChange={(on) =>
           updateRegion(props.r.id, { caption: on ? { text: "Caption", position: "below" } : undefined })
         }
       />
       <Show when={props.r.caption}>
-        <Field label="Text">
+        <Field label={t("inspector.text")}>
           <Text
             value={localized(props.r.caption!.text, lang())}
             onCommit={(v) =>
@@ -403,12 +400,12 @@ function CaptionFields(props: { r: Region }) {
             }
           />
         </Field>
-        <Field label="Position">
+        <Field label={t("inspector.position")}>
           <Select
             value={props.r.caption!.position ?? "below"}
             options={[
-              ["above", "Above"],
-              ["below", "Below"],
+              ["above", t("inspector.above")],
+              ["below", t("inspector.below")],
             ]}
             onChange={(v) => updateRegion(props.r.id, { caption: { ...props.r.caption!, position: v } })}
           />
@@ -421,11 +418,11 @@ function CaptionFields(props: { r: Region }) {
 function DisplayFields(props: { r: Region }) {
   return (
     <div class="insp-row">
-      <Field label="Result unit" hint="e.g. kN, kgf/m^2, mm">
+      <Field label={t("inspector.resultUnit")} hint={t("inspector.resultUnitHint")}>
         <Text
           value={props.r.display?.unit}
           mono
-          placeholder="automatic"
+          placeholder={t("inspector.automaticLower")}
           onCommit={(v) =>
             updateRegion(props.r.id, (d) => {
               d.display = { ...d.display, unit: v || undefined };
@@ -435,10 +432,10 @@ function DisplayFields(props: { r: Region }) {
           }
         />
       </Field>
-      <Field label="Decimals">
+      <Field label={t("inspector.decimals")}>
         <Num
           value={props.r.display?.decimals}
-          placeholder="document"
+          placeholder={t("inspector.documentLower")}
           onCommit={(v) =>
             updateRegion(props.r.id, (d) => {
               d.display = { ...d.display, decimals: v };
@@ -452,22 +449,41 @@ function DisplayFields(props: { r: Region }) {
   );
 }
 
-/** The options of a result display list: each with its example (resultDisplay.ts). */
-const DISPLAY_OPTIONS: [ResultDisplay, string][] = RESULT_DISPLAYS.map((c) => [c.mode, `${c.label}: ${c.example}`]);
+/** The options of a result display list: each with its example (resultDisplay.ts), in the interface's language. */
+const displayOptions = (): [ResultDisplay, string][] =>
+  RESULT_DISPLAYS.map((c) => [c.mode, `${c.label}: ${c.example}`]);
 
 /** Region ▸ Display: the document's default, or one of the five for this formula (#188). */
 function ResultDisplayField(props: { r: Region }) {
   const own = () => ownDisplay(props.r) ?? "document";
   return (
-    <Field label="Display" hint="How the result shows when the formula isn't being edited">
+    <Field label={t("inspector.display")} hint={t("inspector.displayHint")}>
       <Select<ResultDisplay | "document">
         value={own()}
-        options={[["document", `Document default (${displayLabel(documentDisplay(state.doc))})`], ...DISPLAY_OPTIONS]}
+        options={[
+          ["document", t("inspector.documentDefault", { display: displayLabel(documentDisplay(state.doc)) })],
+          ...displayOptions(),
+        ]}
         onChange={(v) => setResultDisplay([props.r.id], v === "document" ? undefined : v)}
       />
     </Field>
   );
 }
+
+/** The Region tab's heading for each kind of region. */
+const KIND_TITLES: Record<string, Key> = {
+  math: "inspector.kind.math",
+  text: "inspector.kind.text",
+  image: "inspector.kind.image",
+  table: "inspector.kind.table",
+  area: "inspector.kind.area",
+  toc: "inspector.kind.toc",
+  solve: "inspector.kind.solve",
+  choice: "inspector.kind.choice",
+  pagebreak: "inspector.kind.pagebreak",
+  plot2d: "inspector.kind.plot2d",
+  plot3d: "inspector.kind.plot3d",
+};
 
 function RegionTab() {
   const selected = () => (state.selection.length === 1 ? layout().byId.get(state.selection[0])?.region : undefined);
@@ -477,30 +493,14 @@ function RegionTab() {
       fallback={
         <p class="insp-empty">
           {state.selection.length > 1
-            ? `${state.selection.length} regions selected. Use the format bar to align or distribute them.`
-            : "Select a region to see its properties."}
+            ? t("inspector.manySelected", { count: state.selection.length })
+            : t("inspector.selectRegion")}
         </p>
       }
     >
       {(r) => (
         <>
-          <Section
-            title={
-              {
-                math: "Math",
-                text: "Text",
-                image: "Image",
-                table: "Table",
-                area: "Area",
-                toc: "Contents",
-                solve: "Solve Block",
-                choice: "Choice",
-                pagebreak: "Page Break",
-                plot2d: "Plot",
-                plot3d: "3D Plot",
-              }[r().kind] ?? r().kind
-            }
-          >
+          <Section title={KIND_TITLES[r().kind] ? t(KIND_TITLES[r().kind]) : r().kind}>
             <div class="insp-row">
               <Field label="X">
                 <Num value={r().at[0]} onCommit={(v) => updateRegion(r().id, { at: [v ?? 0, r().at[1]] })} />
@@ -511,23 +511,23 @@ function RegionTab() {
             </div>
             <Switch>
               <Match when={r().kind === "math"}>
-                <Field label="Expression">
+                <Field label={t("inspector.expression")}>
                   <Text value={r().expr} mono onCommit={(v) => updateRegion(r().id, { expr: v })} />
                 </Field>
                 <Check
                   checked={!!r().show}
-                  label="Show the result"
+                  label={t("inspector.showResult")}
                   onChange={(on) => updateRegion(r().id, { show: on ? "value" : undefined })}
                 />
                 <Show when={r().show}>
                   <ResultDisplayField r={r()} />
                 </Show>
                 <DisplayFields r={r()} />
-                <Field label="Note" hint="Shown beside the result">
+                <Field label={t("inspector.note")} hint={t("inspector.noteHint")}>
                   <Text value={r().note} name="note" onCommit={(v) => updateRegion(r().id, { note: v || undefined })} />
                 </Field>
                 <Show when={r().note}>
-                  <Field label="Note position" hint="Or drag the note to another side">
+                  <Field label={t("inspector.notePosition")} hint={t("inspector.notePositionHint")}>
                     <Select<NoteSide>
                       value={noteSide(r().notePosition)}
                       options={NOTE_SIDES}
@@ -537,7 +537,7 @@ function RegionTab() {
                 </Show>
                 <Check
                   checked={!!r().disabled}
-                  label="Exclude from calculation"
+                  label={t("inspector.exclude")}
                   onChange={(on) => updateRegion(r().id, { disabled: on || undefined })}
                 />
               </Match>
@@ -547,21 +547,25 @@ function RegionTab() {
               <Match when={r().kind === "solve"}>
                 <Check
                   checked={r().show === "value"}
-                  label="Show the result"
+                  label={t("inspector.showResult")}
                   onChange={(on) => updateRegion(r().id, { show: on ? "value" : undefined })}
                 />
                 <DisplayFields r={r()} />
                 <Check
                   checked={!!r().disabled}
-                  label="Exclude from calculation"
+                  label={t("inspector.exclude")}
                   onChange={(on) => updateRegion(r().id, { disabled: on || undefined })}
                 />
               </Match>
               <Match when={r().kind === "text"}>
-                <Field label="Width" hint="Empty = grow to the page edge">
-                  <Num value={r().width} placeholder="auto" onCommit={(v) => updateRegion(r().id, { width: v })} />
+                <Field label={t("inspector.width")} hint={t("inspector.widthTextHint")}>
+                  <Num
+                    value={r().width}
+                    placeholder={t("inspector.auto")}
+                    onCommit={(v) => updateRegion(r().id, { width: v })}
+                  />
                 </Field>
-                <Field label="Font size (pt)">
+                <Field label={t("inspector.fontSizePt")}>
                   <Num
                     value={r().style?.size}
                     placeholder={String(bodySize(state.doc))}
@@ -578,7 +582,7 @@ function RegionTab() {
               </Match>
               <Match when={r().kind === "image"}>
                 <div class="insp-row">
-                  <Field label="Width">
+                  <Field label={t("inspector.width")}>
                     <Num
                       value={r().size?.[0]}
                       onCommit={(v) =>
@@ -589,7 +593,7 @@ function RegionTab() {
                       }
                     />
                   </Field>
-                  <Field label="Height">
+                  <Field label={t("inspector.height")}>
                     <Num
                       value={r().size?.[1]}
                       onCommit={(v) => v && updateRegion(r().id, { size: [r().size?.[0] ?? v, v] })}
@@ -598,29 +602,29 @@ function RegionTab() {
                 </div>
               </Match>
               <Match when={isSheet(r())}>
-                <Field label="Name" hint="Math below can use it: name[row, column]; other tables: name!B2">
+                <Field label={t("inspector.name")} hint={t("inspector.tableNameHint")}>
                   <Text
                     value={r().name as string | undefined}
                     mono
-                    placeholder="none"
+                    placeholder={t("inspector.none")}
                     onCommit={(v) => updateRegion(r().id, { name: v.trim() || undefined })}
                   />
                 </Field>
                 <Check
                   checked={!!r().header?.row}
-                  label="First row is a header"
+                  label={t("inspector.headerRow")}
                   onChange={(on) => updateRegion(r().id, { header: { ...r().header, row: on } })}
                 />
                 <Check
                   checked={!!r().header?.column}
-                  label="First column is a header"
+                  label={t("inspector.headerColumn")}
                   onChange={(on) => updateRegion(r().id, { header: { ...r().header, column: on } })}
                 />
                 <div class="insp-row">
-                  <Field label="Decimals" hint="For the whole table">
+                  <Field label={t("inspector.decimals")} hint={t("inspector.decimalsTableHint")}>
                     <Num
                       value={r().display?.decimals}
-                      placeholder="document"
+                      placeholder={t("inspector.documentLower")}
                       onCommit={(v) =>
                         updateRegion(r().id, (d) => {
                           d.display = { ...d.display, decimals: v };
@@ -634,45 +638,45 @@ function RegionTab() {
                 <ColumnFields r={r()} />
               </Match>
               <Match when={r().kind === "table"}>
-                <Field label="Matrix shown" hint="Any expression giving a matrix">
+                <Field label={t("inspector.matrixShown")} hint={t("inspector.matrixShownHint")}>
                   <Text value={r().source ?? ""} mono onCommit={(v) => updateRegion(r().id, { source: v })} />
                 </Field>
                 <Check
                   checked={!!r().header?.row}
-                  label="First row is a header"
+                  label={t("inspector.headerRow")}
                   onChange={(on) => updateRegion(r().id, { header: { ...r().header, row: on } })}
                 />
                 <Check
                   checked={!!r().header?.column}
-                  label="First column is a header"
+                  label={t("inspector.headerColumn")}
                   onChange={(on) => updateRegion(r().id, { header: { ...r().header, column: on } })}
                 />
               </Match>
               <Match when={r().kind === "area"}>
-                <Field label="Title">
+                <Field label={t("inspector.title")}>
                   <Text
                     value={localized(r().title, lang())}
                     onCommit={(v) => updateRegion(r().id, { title: withLocalized(r().title, v, lang()) })}
                   />
                 </Field>
-                <Field label="Height">
+                <Field label={t("inspector.height")}>
                   <Num value={r().height} onCommit={(v) => updateRegion(r().id, { height: v })} />
                 </Field>
                 <Check
                   checked={!!r().collapsed}
-                  label="Collapsed"
+                  label={t("inspector.collapsed")}
                   onChange={(on) => updateRegion(r().id, { collapsed: on || undefined })}
                 />
               </Match>
               <Match when={r().kind === "plot2d"}>
                 <div class="insp-row">
-                  <Field label="Width">
+                  <Field label={t("inspector.width")}>
                     <Num
                       value={(r().size ?? DEFAULT_SIZE)[0]}
                       onCommit={(v) => v && updateRegion(r().id, { size: [v, (r().size ?? DEFAULT_SIZE)[1]] })}
                     />
                   </Field>
-                  <Field label="Height">
+                  <Field label={t("inspector.height")}>
                     <Num
                       value={(r().size ?? DEFAULT_SIZE)[1]}
                       onCommit={(v) => v && updateRegion(r().id, { size: [(r().size ?? DEFAULT_SIZE)[0], v] })}
@@ -683,13 +687,13 @@ function RegionTab() {
               </Match>
               <Match when={r().kind === "plot3d"}>
                 <div class="insp-row">
-                  <Field label="Width">
+                  <Field label={t("inspector.width")}>
                     <Num
                       value={(r().size ?? DEFAULT_SIZE_3D)[0]}
                       onCommit={(v) => v && updateRegion(r().id, { size: [v, (r().size ?? DEFAULT_SIZE_3D)[1]] })}
                     />
                   </Field>
-                  <Field label="Height">
+                  <Field label={t("inspector.height")}>
                     <Num
                       value={(r().size ?? DEFAULT_SIZE_3D)[1]}
                       onCommit={(v) => v && updateRegion(r().id, { size: [(r().size ?? DEFAULT_SIZE_3D)[0], v] })}
@@ -699,19 +703,19 @@ function RegionTab() {
                 <Plot3DFields r={r()} />
               </Match>
               <Match when={r().kind === "toc"}>
-                <Field label="Lists">
+                <Field label={t("inspector.lists")}>
                   <Select
                     value={(r().of as "headings" | "figures" | "tables" | "checks") ?? "headings"}
                     options={[
-                      ["headings", "Headings (table of contents)"],
-                      ["figures", "Figures"],
-                      ["tables", "Tables"],
-                      ["checks", "Checks (pass / fail)"],
+                      ["headings", t("inspector.listHeadings")],
+                      ["figures", t("inspector.listFigures")],
+                      ["tables", t("inspector.listTables")],
+                      ["checks", t("inspector.listChecks")],
                     ]}
                     onChange={(v) => updateRegion(r().id, { of: v })}
                   />
                 </Field>
-                <Field label="Title">
+                <Field label={t("inspector.title")}>
                   <Text value={String(r().title ?? "")} onCommit={(v) => updateRegion(r().id, { title: v })} />
                 </Field>
               </Match>
@@ -730,15 +734,16 @@ function RegionTab() {
 // Document
 // ---------------------------------------------------------------------------
 
+// languages by their own names, the same in every interface language
 export const LANGS: [string, string][] = [
-  ["en-US", "English (US)"],
-  ["en-GB", "English (UK)"],
-  ["pt-BR", "Português (Brasil)"],
-  ["pt-PT", "Português (Portugal)"],
-  ["es", "Español"],
-  ["fr", "Français"],
-  ["de", "Deutsch"],
-  ["it", "Italiano"],
+  ["en-US", "English (US)"], // i18n-ignore
+  ["en-GB", "English (UK)"], // i18n-ignore
+  ["pt-BR", "Português (Brasil)"], // i18n-ignore
+  ["pt-PT", "Português (Portugal)"], // i18n-ignore
+  ["es", "Español"], // i18n-ignore
+  ["fr", "Français"], // i18n-ignore
+  ["de", "Deutsch"], // i18n-ignore
+  ["it", "Italiano"], // i18n-ignore
 ];
 
 function setPath(d: Doc, path: string[], value: unknown) {
@@ -767,11 +772,11 @@ function DocumentTab() {
   const numbering = () => state.doc.styles?.numbering ?? {};
   return (
     <>
-      <Section title="Properties">
-        <Field label="Title">
+      <Section title={t("inspector.properties")}>
+        <Field label={t("inspector.title")}>
           <Text value={localized(meta().title, lang())} onCommit={setDocTitle} />
         </Field>
-        <Field label="Authors" hint="Comma-separated">
+        <Field label={t("inspector.authors")} hint={t("inspector.authorsHint")}>
           <Text
             value={((meta().authors as string[] | undefined) ?? []).join(", ")}
             onCommit={(v) =>
@@ -786,20 +791,20 @@ function DocumentTab() {
             }
           />
         </Field>
-        <Field label="Company">
+        <Field label={t("inspector.company")}>
           <Text value={meta().company as string | undefined} onCommit={set(["meta", "company"])} />
         </Field>
-        <Field label="Language" hint="Dates, decimal separators, numbering words">
+        <Field label={t("inspector.language")} hint={t("inspector.languageHint")}>
           <Select value={(meta().lang as string) ?? "en-US"} options={LANGS} onChange={set(["meta", "lang"])} />
         </Field>
       </Section>
-      <Section title="Typography">
+      <Section title={t("inspector.typography")}>
         <FontPicker
           value={state.doc.styles?.body?.font}
-          plain={typeset(state.doc) ? undefined : "Default (system sans-serif)"}
+          plain={typeset(state.doc) ? undefined : t("inspector.defaultSans")}
           onChange={(font) => updateDoc((d) => setStyles(d, withTextStyle(d.styles, "body", "font", font)))}
         />
-        <Field label="Size (pt)">
+        <Field label={t("inspector.sizePt")}>
           <Num
             value={state.doc.styles?.body?.size}
             placeholder={String(defaultBodySize(state.doc))}
@@ -810,33 +815,33 @@ function DocumentTab() {
           />
         </Field>
       </Section>
-      <Section title="Results">
-        <Field label="Display" hint="For every formula that shows a result and has no display of its own">
+      <Section title={t("inspector.results")}>
+        <Field label={t("inspector.display")} hint={t("inspector.documentDisplayHint")}>
           <Select<ResultDisplay>
             value={documentDisplay(state.doc)}
-            options={DISPLAY_OPTIONS}
+            options={displayOptions()}
             onChange={setDocumentDisplay}
           />
         </Field>
-        <Field label="Units">
+        <Field label={t("inspector.units")}>
           <Select
             value={display().resultUnits === "working" ? "working" : "si"}
             options={[
-              ["working", "As written (54 kN·m)"],
-              ["si", "SI (54000 J)"],
+              ["working", t("inspector.unitsWorking")],
+              ["si", t("inspector.unitsSI")],
             ]}
             onChange={(v) => set(["settings", "display", "resultUnits"])(v === "working" ? "working" : undefined)}
           />
         </Field>
         <div class="insp-row">
-          <Field label="Decimals">
+          <Field label={t("inspector.decimals")}>
             <Num
               value={display().decimals as number | undefined}
               placeholder="4"
               onCommit={set(["settings", "display", "decimals"])}
             />
           </Field>
-          <Field label="Scientific from 10^">
+          <Field label={t("inspector.scientificFrom")}>
             <Num
               value={display().exponentialThreshold as number | undefined}
               placeholder="5"
@@ -844,64 +849,64 @@ function DocumentTab() {
             />
           </Field>
         </div>
-        <Field label="Notation">
+        <Field label={t("inspector.notation")}>
           <Select
             value={(display().notation as string | undefined) ?? "auto"}
             options={[
-              ["auto", "Automatic (12500, 1.25×10⁷)"],
-              ["engineering", "Engineering (12.5×10³)"],
-              ["prefix", "SI prefixes (12.5 kN, 4 mm)"],
+              ["auto", t("inspector.notationAuto")],
+              ["engineering", t("inspector.notationEngineering")],
+              ["prefix", t("inspector.notationPrefix")],
             ]}
             onChange={(v) => set(["settings", "display", "notation"])(v === "auto" ? undefined : v)}
           />
         </Field>
-        <Field label="Significant figures" hint="Instead of a number of decimals">
+        <Field label={t("inspector.sigFigs")} hint={t("inspector.sigFigsHint")}>
           <Num
             value={display().sigFigs as number | undefined}
-            placeholder="off"
+            placeholder={t("inspector.off")}
             onCommit={(v) => set(["settings", "display", "sigFigs"])(v && v > 0 ? v : undefined)}
           />
         </Field>
         <Check
           checked={!!display().trailingZeros}
-          label="Keep trailing zeros (2.50)"
+          label={t("inspector.trailingZeros")}
           onChange={(on) => set(["settings", "display", "trailingZeros"])(on || undefined)}
         />
         <Check
           checked={!!display().groupDigits}
-          label="Group digits (12 500)"
+          label={t("inspector.groupDigits")}
           onChange={(on) => set(["settings", "display", "groupDigits"])(on || undefined)}
         />
         {/* documents imported from SMath write every unit quoted; a bare name is a variable */}
         <Show when={units().marked !== undefined}>
           <Check
             checked={units().marked === true}
-            label="SMath names ('m is a unit, m a variable)"
+            label={t("inspector.smathNames")}
             onChange={(on) => set(["settings", "units", "marked"])(on)}
           />
         </Show>
       </Section>
-      <Section title="Numbering">
+      <Section title={t("inspector.numbering")}>
         <Check
           checked={numbering().headings !== ""}
-          label="Number headings (1, 1.1, 1.1.1)"
+          label={t("inspector.numberHeadings")}
           onChange={(on) => set(["styles", "numbering", "headings"])(on ? "1.1" : "")}
         />
-        <Field label="Figure captions" hint="{n} is the number; empty follows the language">
+        <Field label={t("inspector.figureCaptions")} hint={t("inspector.figureCaptionsHint")}>
           <Text
             value={numbering().figures ?? undefined}
             placeholder={defaultLabel("figure")}
             onCommit={(v) => set(["styles", "numbering", "figures"])(v || undefined)}
           />
         </Field>
-        <Field label="Table captions">
+        <Field label={t("inspector.tableCaptions")}>
           <Text
             value={numbering().tables ?? undefined}
             placeholder={defaultLabel("table")}
             onCommit={(v) => set(["styles", "numbering", "tables"])(v || undefined)}
           />
         </Field>
-        <Field label="References to headings" hint="How a cross-reference to a heading reads">
+        <Field label={t("inspector.headingRefs")} hint={t("inspector.headingRefsHint")}>
           <Text
             value={numbering().sections ?? undefined}
             placeholder={defaultLabel("section")}
@@ -923,14 +928,40 @@ function mm(v: string | number | undefined, fallback: number): number {
   return Math.round((toPx(v, fallback * PX_PER_MM) / PX_PER_MM) * 10) / 10;
 }
 
-const SLOT_LABEL: [HfSlot, string][] = [
-  ["left", "Left"],
-  ["center", "Centre"],
-  ["right", "Right"],
+const SLOTS: [HfSlot, Key][] = [
+  ["left", "inspector.left"],
+  ["center", "inspector.centre"],
+  ["right", "inspector.right"],
 ];
+const slotOptions = (): [HfSlot, string][] => SLOTS.map(([slot, key]) => [slot, t(key)]);
+
+/** Each slot's field, in a band and in its even pages' band. */
+type Band = "header" | "footer" | "evenHeader" | "evenFooter";
+const SLOT_FIELD: Record<Band, Record<HfSlot, Key>> = {
+  header: {
+    left: "inspector.slot.header.left",
+    center: "inspector.slot.header.center",
+    right: "inspector.slot.header.right",
+  },
+  footer: {
+    left: "inspector.slot.footer.left",
+    center: "inspector.slot.footer.center",
+    right: "inspector.slot.footer.right",
+  },
+  evenHeader: {
+    left: "inspector.slot.evenHeader.left",
+    center: "inspector.slot.evenHeader.center",
+    right: "inspector.slot.evenHeader.right",
+  },
+  evenFooter: {
+    left: "inspector.slot.evenFooter.left",
+    center: "inspector.slot.evenFooter.center",
+    right: "inspector.slot.evenFooter.right",
+  },
+};
 
 /** A band's image (the band's own, or its even pages'): where it sits and how high. */
-function BandImageFields(props: { path: string[]; content: BandContent | undefined; label: string }) {
+function BandImageFields(props: { path: string[]; content: BandContent | undefined; even?: boolean }) {
   const img = () => props.content?.image;
   const add = async () => {
     try {
@@ -945,7 +976,7 @@ function BandImageFields(props: { path: string[]; content: BandContent | undefin
       when={img()}
       fallback={
         <button class="insp-button insp-hf-add" onClick={() => void add()}>
-          Add {props.label.toLowerCase()}…
+          {t(props.even ? "inspector.addEvenImage" : "inspector.addImage")}
         </button>
       }
     >
@@ -955,24 +986,24 @@ function BandImageFields(props: { path: string[]; content: BandContent | undefin
         </Show>
         <div class="insp-bg-fields">
           <div class="insp-row">
-            <Field label="Position">
+            <Field label={t("inspector.position")}>
               <Select
                 value={img()!.slot ?? "left"}
-                options={SLOT_LABEL}
+                options={slotOptions()}
                 onChange={(v) => set([...props.path, "image", "slot"])(v === "left" ? undefined : v)}
               />
             </Field>
-            <Field label="Height mm">
+            <Field label={t("inspector.heightMm")}>
               <Num
                 value={img()!.height === undefined ? undefined : mm(img()!.height, 0)}
-                placeholder="Fit"
+                placeholder={t("inspector.fit")}
                 step={0.5}
                 onCommit={(v) => set([...props.path, "image", "height"])(v === undefined ? undefined : `${v}mm`)}
               />
             </Field>
           </div>
           <button class="insp-link" onClick={() => set([...props.path, "image"])(undefined)}>
-            Remove {props.label.toLowerCase()}
+            {t(props.even ? "inspector.removeEvenImage" : "inspector.removeImage")}
           </button>
         </div>
       </div>
@@ -982,14 +1013,13 @@ function BandImageFields(props: { path: string[]; content: BandContent | undefin
 
 /** Everything about a header or a footer: slots, even pages, type, line, distance, image. */
 function HeaderFooterFields(props: { which: "header" | "footer" }) {
-  const name = props.which === "header" ? "Header" : "Footer";
   const hf = () => (state.doc.page?.[props.which] as HeaderFooterModel | undefined) ?? {};
   const path = ["page", props.which];
   const first = () => (state.doc.page?.firstPage as { header?: boolean; footer?: boolean } | undefined) ?? {};
-  const slots = (prefix: string, at: string[], c: () => BandContent | undefined) => (
-    <For each={SLOT_LABEL}>
+  const slots = (band: Band, at: string[], c: () => BandContent | undefined) => (
+    <For each={SLOTS}>
       {([slot]) => (
-        <Field label={`${prefix} ${slot === "center" ? "center" : slot}`}>
+        <Field label={t(SLOT_FIELD[band][slot])}>
           <Text value={c()?.[slot]} placeholder={FIELDS} onCommit={set([...at, slot])} />
         </Field>
       )}
@@ -997,20 +1027,22 @@ function HeaderFooterFields(props: { which: "header" | "footer" }) {
   );
   return (
     <>
-      {slots(name, path, hf)}
+      {slots(props.which, path, hf)}
       <Check
         checked={first()[props.which] === false}
-        label={`No ${props.which} on the first page`}
+        label={t(props.which === "header" ? "inspector.noHeaderFirst" : "inspector.noFooterFirst")}
         onChange={(on) => set(["page", "firstPage", props.which])(on ? false : undefined)}
       />
       <Check
         checked={!!hf().even}
-        label="Different odd and even pages"
+        label={t("inspector.oddEven")}
         onChange={(on) => updateDoc((d) => setPath(d, [...path, "even"], on ? mirrored(hf()) : undefined))}
       />
-      <Show when={hf().even}>{slots(`Even ${props.which}`, [...path, "even"], () => hf().even)}</Show>
+      <Show when={hf().even}>
+        {slots(props.which === "header" ? "evenHeader" : "evenFooter", [...path, "even"], () => hf().even)}
+      </Show>
       <div class="insp-row">
-        <Field label="Size pt">
+        <Field label={t("inspector.sizePtShort")}>
           <Num
             value={hf().size}
             placeholder={String(HF_DEFAULT_SIZE)}
@@ -1018,24 +1050,28 @@ function HeaderFooterFields(props: { which: "header" | "footer" }) {
             onCommit={(v) => set([...path, "size"])(v && v > 0 ? v : undefined)}
           />
         </Field>
-        <Field label={props.which === "header" ? "From top mm" : "From bottom mm"}>
+        <Field label={t(props.which === "header" ? "inspector.fromTop" : "inspector.fromBottom")}>
           <Num
             value={hf().distance === undefined ? undefined : mm(hf().distance, 0)}
-            placeholder="Centred"
+            placeholder={t("inspector.centred")}
             step={0.5}
             onCommit={(v) => set([...path, "distance"])(v === undefined ? undefined : `${v}mm`)}
           />
         </Field>
       </div>
-      <Check checked={!!hf().bold} label="Bold" onChange={(on) => set([...path, "bold"])(on || undefined)} />
+      <Check
+        checked={!!hf().bold}
+        label={t("inspector.bold")}
+        onChange={(on) => set([...path, "bold"])(on || undefined)}
+      />
       <Check
         checked={!!hf().rule}
-        label={props.which === "header" ? "Line under the header" : "Line over the footer"}
+        label={t(props.which === "header" ? "inspector.ruleUnder" : "inspector.ruleOver")}
         onChange={(on) => set([...path, "rule"])(on ? {} : undefined)}
       />
       <Show when={hf().rule}>
         <div class="insp-row">
-          <Field label="Line pt">
+          <Field label={t("inspector.linePt")}>
             <Num
               value={hf().rule?.width === undefined ? undefined : Math.round(toPx(hf().rule!.width, 0) * 75) / 100}
               placeholder="0.5"
@@ -1043,19 +1079,19 @@ function HeaderFooterFields(props: { which: "header" | "footer" }) {
               onCommit={(v) => set([...path, "rule", "width"])(v && v > 0 ? `${v}pt` : undefined)}
             />
           </Field>
-          <Field label="Line colour">
+          <Field label={t("inspector.lineColour")}>
             <Text
               value={hf().rule?.color}
-              placeholder="As the text"
+              placeholder={t("inspector.asText")}
               mono
               onCommit={(v) => set([...path, "rule", "color"])(/^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : undefined)}
             />
           </Field>
         </div>
       </Show>
-      <BandImageFields path={path} content={hf()} label="Image" />
+      <BandImageFields path={path} content={hf()} />
       <Show when={hf().even}>
-        <BandImageFields path={[...path, "even"]} content={hf().even} label="Even page image" />
+        <BandImageFields path={[...path, "even"]} content={hf().even} even />
       </Show>
     </>
   );
@@ -1067,30 +1103,30 @@ function PageTab(props: { onAddBackground: () => void }) {
   const backgrounds = () => (page().backgrounds as Background[] | undefined) ?? [];
   return (
     <>
-      <Section title="Paper">
+      <Section title={t("inspector.paper")}>
         <div class="insp-row">
-          <Field label="Size">
+          <Field label={t("inspector.size")}>
             <Select
               value={typeof page().paper === "string" ? (page().paper as string) : "A4"}
               options={["A4", "A3", "A5", "Letter", "Legal"].map((p) => [p, p] as [string, string])}
               onChange={set(["page", "paper"])}
             />
           </Field>
-          <Field label="Orientation">
+          <Field label={t("inspector.orientation")}>
             <Select
               value={(page().orientation as string) ?? "portrait"}
               options={[
-                ["portrait", "Portrait"],
-                ["landscape", "Landscape"],
+                ["portrait", t("inspector.portrait")],
+                ["landscape", t("inspector.landscape")],
               ]}
               onChange={(v) => set(["page", "orientation"])(v === "portrait" ? undefined : v)}
             />
           </Field>
         </div>
         <div class="insp-row four">
-          <For each={["top", "bottom", "left", "right"]}>
+          <For each={["top", "bottom", "left", "right"] as const}>
             {(side) => (
-              <Field label={`${side[0].toUpperCase()}${side.slice(1)} mm`}>
+              <Field label={t(`inspector.margin.${side}`)}>
                 <Num
                   value={mm(margins()[side], 20)}
                   step={0.5}
@@ -1101,14 +1137,14 @@ function PageTab(props: { onAddBackground: () => void }) {
           </For>
         </div>
       </Section>
-      <Section title="Header">
+      <Section title={t("inspector.header")}>
         <HeaderFooterFields which="header" />
       </Section>
-      <Section title="Footer">
+      <Section title={t("inspector.footer")}>
         <HeaderFooterFields which="footer" />
       </Section>
-      <Section title="Page numbers">
-        <Field label="First page number">
+      <Section title={t("inspector.pageNumbers")}>
+        <Field label={t("inspector.firstPageNumber")}>
           <Num
             value={(page().pageNumber as { start?: number } | undefined)?.start}
             placeholder="1"
@@ -1116,7 +1152,7 @@ function PageTab(props: { onAddBackground: () => void }) {
           />
         </Field>
       </Section>
-      <Section title="Backgrounds">
+      <Section title={t("inspector.backgrounds")}>
         <For each={backgrounds()}>
           {(b, i) => (
             <div class="insp-bg">
@@ -1124,7 +1160,7 @@ function PageTab(props: { onAddBackground: () => void }) {
                 <img src={state.assets[b.src]} alt="" />
               </Show>
               <div class="insp-bg-fields">
-                <Field label="Pages" hint="all, 1, 2-4, odd, even">
+                <Field label={t("inspector.pages")} hint={t("inspector.pagesHint")}>
                   <Text
                     value={b.pages ?? "all"}
                     onCommit={(v) => updateDoc((d) => ((d.page!.backgrounds as Background[])[i()].pages = v || "all"))}
@@ -1133,8 +1169,8 @@ function PageTab(props: { onAddBackground: () => void }) {
                 <Select
                   value={b.fit ?? "margins"}
                   options={[
-                    ["margins", "Fit inside margins"],
-                    ["page", "Fill the page"],
+                    ["margins", t("inspector.fitMargins")],
+                    ["page", t("inspector.fillPage")],
                   ]}
                   onChange={(v) => updateDoc((d) => ((d.page!.backgrounds as Background[])[i()].fit = v))}
                 />
@@ -1142,14 +1178,14 @@ function PageTab(props: { onAddBackground: () => void }) {
                   class="insp-link"
                   onClick={() => updateDoc((d) => (d.page!.backgrounds as Background[]).splice(i(), 1))}
                 >
-                  Remove
+                  {t("inspector.remove")}
                 </button>
               </div>
             </div>
           )}
         </For>
         <button class="insp-button" onClick={props.onAddBackground}>
-          Add background image…
+          {t("inspector.addBackground")}
         </button>
       </Section>
     </>
@@ -1176,7 +1212,7 @@ export function Inspector(props: { collapsed?: boolean; onAddBackground: () => v
     <aside
       class="inspector"
       classList={{ collapsed: !!props.collapsed }}
-      aria-label="Inspector"
+      aria-label={t("inspector.label")}
       aria-hidden={props.collapsed || undefined}
       inert={props.collapsed || undefined}
       onPointerDown={(e) => e.stopPropagation()}
@@ -1188,7 +1224,7 @@ export function Inspector(props: { collapsed?: boolean; onAddBackground: () => v
         <div
           class="insp-tabs"
           role="tablist"
-          aria-label="Properties of"
+          aria-label={t("inspector.tabs")}
           onKeyDown={(e) => {
             // arrows move between the tabs and open the one they land on
             const tabs = [...e.currentTarget.querySelectorAll<HTMLElement>("[role=tab]")];
@@ -1198,23 +1234,23 @@ export function Inspector(props: { collapsed?: boolean; onAddBackground: () => v
           <For
             each={
               [
-                ["region", "Region"],
-                ["document", "Document"],
-                ["page", "Page"],
-              ] as [Tab, string][]
+                ["region", "inspector.tab.region"],
+                ["document", "inspector.tab.document"],
+                ["page", "inspector.tab.page"],
+              ] as [Tab, Key][]
             }
           >
-            {([t, label]) => (
+            {([id, label]) => (
               <button
-                classList={{ on: tab() === t }}
+                classList={{ on: tab() === id }}
                 role="tab"
-                id={`insp-tab-${t}`}
-                aria-selected={tab() === t}
+                id={`insp-tab-${id}`}
+                aria-selected={tab() === id}
                 aria-controls="insp-panel"
-                tabIndex={tab() === t ? 0 : -1}
-                onClick={() => setTab(t)}
+                tabIndex={tab() === id ? 0 : -1}
+                onClick={() => setTab(id)}
               >
-                {label}
+                {t(label)}
               </button>
             )}
           </For>

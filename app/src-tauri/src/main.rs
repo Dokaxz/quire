@@ -2,14 +2,17 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod headless;
+mod labels;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pdf;
 mod print;
 mod scope;
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use labels::{Labels, MenuLabels};
 use scope::{Remembered, Scope};
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
@@ -96,26 +99,28 @@ async fn pick(window: WebviewWindow, kind: Pick, suggested: Option<String>) -> C
         dialog = dialog.set_file_name(name.to_string_lossy());
     }
     let mac = cfg!(target_os = "macos");
+    // the words in the interface's language, read before the dialog blocks
+    let w = |id: &str| labels::current(window.app_handle()).get(id);
     let picked = match kind {
         Pick::Open => dialog
-            .set_title("Open")
-            .add_filter("Quire document", if mac { &["quire", "quirez"] } else { &["quirez", "json"] })
-            .add_filter("SMath Studio worksheet", &["sm"])
+            .set_title(w("dialog_open"))
+            .add_filter(w("filter_quire"), if mac { &["quire", "quirez"] } else { &["quirez", "json"] })
+            .add_filter(w("filter_smath"), &["sm"])
             .blocking_pick_file(),
         Pick::Save if mac => dialog
-            .add_filter("Quire document", &["quire"])
-            .add_filter("Quire single file (for email and other systems)", &["quirez"])
+            .add_filter(w("filter_quire"), &["quire"])
+            .add_filter(w("filter_quirez"), &["quirez"])
             .blocking_save_file(),
-        Pick::Save => dialog.add_filter("Quire document", &["quirez"]).blocking_save_file(),
+        Pick::Save => dialog.add_filter(w("filter_quire"), &["quirez"]).blocking_save_file(),
         Pick::Pdf => dialog.add_filter("PDF", &["pdf"]).blocking_save_file(),
-        Pick::Docx => dialog.add_filter("Word document", &["docx"]).blocking_save_file(),
+        Pick::Docx => dialog.add_filter(w("filter_word"), &["docx"]).blocking_save_file(),
         Pick::Csv => dialog.add_filter("CSV", &["csv"]).blocking_save_file(),
         Pick::Image => dialog
-            .set_title("Insert image")
-            .add_filter("Images", &["png", "jpg", "jpeg", "gif", "svg", "webp"])
+            .set_title(w("dialog_insert_image"))
+            .add_filter(w("filter_images"), &["png", "jpg", "jpeg", "gif", "svg", "webp"])
             .blocking_pick_file(),
-        Pick::Notebook => dialog.set_title("Open Notebook").blocking_pick_folder(),
-        Pick::NewNotebook => dialog.set_title("New Notebook").blocking_save_file(),
+        Pick::Notebook => dialog.set_title(w("dialog_open_notebook")).blocking_pick_folder(),
+        Pick::NewNotebook => dialog.set_title(w("dialog_new_notebook")).blocking_save_file(),
     };
     let Some(picked) = picked else { return Ok(None) };
     let path = picked.simplified().into_path().map_err(|e| e.to_string())?;
@@ -459,19 +464,20 @@ fn export_job() -> Option<(PathBuf, PathBuf)> {
     Some((input, output))
 }
 
-fn item(app: &AppHandle, id: &str, label: &str, accel: Option<&str>) -> tauri::Result<MenuItem<Wry>> {
-    MenuItem::with_id(app, id, label, true, accel)
+fn item(app: &AppHandle, l: &Labels, id: &str, accel: Option<&str>) -> tauri::Result<MenuItem<Wry>> {
+    MenuItem::with_id(app, id, l.get(id), true, accel)
 }
 
-/// File ▸ Open Recent, refilled whenever the UI's list changes.
-struct RecentMenu(Submenu<Wry>);
+/// File ▸ Open Recent, refilled whenever the UI's list changes, and the paths it lists (kept
+/// for the menu built anew in another language).
+struct RecentMenu(Mutex<(Submenu<Wry>, Vec<String>)>);
 
-fn fill_recent(app: &AppHandle, menu: &Submenu<Wry>, paths: &[String]) -> tauri::Result<()> {
+fn fill_recent(app: &AppHandle, l: &Labels, menu: &Submenu<Wry>, paths: &[String]) -> tauri::Result<()> {
     for item in menu.items()? {
         menu.remove(&item)?;
     }
     if paths.is_empty() {
-        menu.append(&MenuItem::with_id(app, "recent_none", "No Recent Documents", false, None::<&str>)?)?;
+        menu.append(&MenuItem::with_id(app, "recent_none", l.get("recent_none"), false, None::<&str>)?)?;
         return Ok(());
     }
     for (i, p) in paths.iter().enumerate() {
@@ -486,7 +492,7 @@ fn fill_recent(app: &AppHandle, menu: &Submenu<Wry>, paths: &[String]) -> tauri:
         menu.append(&MenuItem::with_id(app, format!("recent:{i}"), label, true, None::<&str>)?)?;
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
-    menu.append(&MenuItem::with_id(app, "recent_clear", "Clear Menu", true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(app, "recent_clear", l.get("recent_clear"), true, None::<&str>)?)?;
     Ok(())
 }
 
@@ -501,8 +507,10 @@ fn set_recent(app: AppHandle, chosen: State<'_, Chosen>, paths: Vec<String>) -> 
     };
     save_remembered(&app, &remembered)?;
     let kept: Vec<String> = kept.iter().map(|p| p.to_string_lossy().into_owned()).collect();
-    let menu = app.state::<RecentMenu>();
-    fill_recent(&app, &menu.0, &kept).map_err(|e| e.to_string())?;
+    let state = app.state::<RecentMenu>();
+    let mut recent = state.0.lock().unwrap_or_else(PoisonError::into_inner);
+    fill_recent(&app, &labels::current(&app), &recent.0, &kept).map_err(|e| e.to_string())?;
+    recent.1 = kept.clone();
     Ok(kept)
 }
 
@@ -525,214 +533,245 @@ fn adopt_recent(
     }
 }
 
+/// The interface's language changed, or the UI started: the menu and the file dialogs take its
+/// words (`native.*` in `app/src/i18n/locales/`), and keep them for the next launch.
+#[tauri::command]
+fn set_menu_labels(app: AppHandle, labels: HashMap<String, String>) -> CmdResult<()> {
+    let changed = labels::current(&app).set(labels.clone());
+    if changed {
+        labels::save(&app, &labels);
+        app.set_menu(menu(&app).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 /// Native menu bar. Custom items are forwarded to the UI as `menu` events carrying the item id;
 /// clipboard items are native so they work in text fields.
 fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
+    let l = labels::current(app);
     let sep = || PredefinedMenuItem::separator(app);
     let about = AboutMetadata {
-        comments: Some("Free-form math notebook".into()),
-        license: Some(
-            "Free for noncommercial use (PolyForm Noncommercial 1.0.0). Commercial use needs a license."
-                .into(),
-        ),
+        comments: Some(l.get("about_comments")),
+        license: Some(l.get("about_license")),
         ..Default::default()
     };
     // macOS keeps Settings and Quit in the app menu; elsewhere they live in File
     let mac = cfg!(target_os = "macos");
-    let settings = item(app, "settings", "Settings…", Some("CmdOrCtrl+,"))?;
-    let recent = Submenu::with_id(app, "recent", "Open Recent", true)?;
-    fill_recent(app, &recent, &[])?;
-    app.manage(RecentMenu(recent.clone()));
+    let settings = item(app, &l, "settings", Some("CmdOrCtrl+,"))?;
+    let recent = Submenu::with_id(app, "recent", l.get("recent"), true)?;
+    // a menu built anew (another language) keeps the paths the last one listed
+    match app.try_state::<RecentMenu>() {
+        Some(state) => {
+            let mut kept = state.0.lock().unwrap_or_else(PoisonError::into_inner);
+            fill_recent(app, &l, &recent, &kept.1)?;
+            kept.0 = recent.clone();
+        }
+        None => {
+            fill_recent(app, &l, &recent, &[])?;
+            app.manage(RecentMenu(Mutex::new((recent.clone(), Vec::new()))));
+        }
+    }
     let file = Submenu::with_items(
         app,
-        "File",
+        l.get("menu_file"),
         true,
         &[
-            &item(app, "new", "New Note", Some("CmdOrCtrl+N"))?,
-            &item(app, "new_section", "New Section", Some("CmdOrCtrl+Alt+N"))?,
-            &item(app, "new_from_template", "New from Template…", Some("CmdOrCtrl+Shift+N"))?,
+            &item(app, &l, "new", Some("CmdOrCtrl+N"))?,
+            &item(app, &l, "new_section", Some("CmdOrCtrl+Alt+N"))?,
+            &item(app, &l, "new_from_template", Some("CmdOrCtrl+Shift+N"))?,
             &sep()?,
-            &item(app, "new_notebook", "New Notebook…", None)?,
-            &item(app, "open_notebook", "Open Notebook…", Some("CmdOrCtrl+Shift+O"))?,
+            &item(app, &l, "new_notebook", None)?,
+            &item(app, &l, "open_notebook", Some("CmdOrCtrl+Shift+O"))?,
             &sep()?,
-            &item(app, "open", "Open…", Some("CmdOrCtrl+O"))?,
+            &item(app, &l, "open", Some("CmdOrCtrl+O"))?,
             &recent,
             &sep()?,
-            &item(app, "save", "Save", Some("CmdOrCtrl+S"))?,
-            &item(app, "save_as", "Save As…", Some("CmdOrCtrl+Shift+S"))?,
-            &item(app, "save_template", "Save as Template…", None)?,
+            &item(app, &l, "save", Some("CmdOrCtrl+S"))?,
+            &item(app, &l, "save_as", Some("CmdOrCtrl+Shift+S"))?,
+            &item(app, &l, "save_template", None)?,
             &sep()?,
-            &item(app, "export_pdf", "Export as PDF…", Some("CmdOrCtrl+E"))?,
-            &item(app, "export_docx", "Export as Word…", None)?,
-            &item(app, "share_link", "Share Link…", None)?,
-            &item(app, "print", "Print…", Some("CmdOrCtrl+P"))?,
+            &item(app, &l, "export_pdf", Some("CmdOrCtrl+E"))?,
+            &item(app, &l, "export_docx", None)?,
+            &item(app, &l, "share_link", None)?,
+            &item(app, &l, "print", Some("CmdOrCtrl+P"))?,
             &sep()?,
-            &item(app, "document_settings", "Document Settings…", Some("CmdOrCtrl+Alt+,"))?,
-            &item(app, "page_setup", "Page Setup…", None)?,
-            &item(app, "edit_header", "Edit Header", None)?,
-            &item(app, "edit_footer", "Edit Footer", None)?,
+            &item(app, &l, "document_settings", Some("CmdOrCtrl+Alt+,"))?,
+            &item(app, &l, "page_setup", None)?,
+            &item(app, &l, "edit_header", None)?,
+            &item(app, &l, "edit_footer", None)?,
             &sep()?,
-            &PredefinedMenuItem::close_window(app, None)?,
+            &PredefinedMenuItem::close_window(app, Some(&l.get("close_window")))?,
         ],
     )?;
     if !mac {
-        file.append_items(&[&sep()?, &settings, &sep()?, &PredefinedMenuItem::quit(app, Some("Quit"))?])?;
+        file.append_items(&[
+            &sep()?,
+            &settings,
+            &sep()?,
+            &PredefinedMenuItem::quit(app, Some(&l.get("quit_plain")))?,
+        ])?;
     }
     let edit = Submenu::with_items(
         app,
-        "Edit",
+        l.get("menu_edit"),
         true,
         &[
-            &item(app, "undo", "Undo", Some("CmdOrCtrl+Z"))?,
-            &item(app, "redo", "Redo", Some("CmdOrCtrl+Shift+Z"))?,
+            &item(app, &l, "undo", Some("CmdOrCtrl+Z"))?,
+            &item(app, &l, "redo", Some("CmdOrCtrl+Shift+Z"))?,
             &sep()?,
-            &PredefinedMenuItem::cut(app, None)?,
-            &PredefinedMenuItem::copy(app, None)?,
-            &PredefinedMenuItem::paste(app, None)?,
-            &item(app, "duplicate", "Duplicate", Some("CmdOrCtrl+D"))?,
-            &item(app, "delete", "Delete", None)?,
-            &item(app, "select_all", "Select All", Some("CmdOrCtrl+A"))?,
+            &PredefinedMenuItem::cut(app, Some(&l.get("cut")))?,
+            &PredefinedMenuItem::copy(app, Some(&l.get("copy")))?,
+            &PredefinedMenuItem::paste(app, Some(&l.get("paste")))?,
+            &item(app, &l, "duplicate", Some("CmdOrCtrl+D"))?,
+            &item(app, &l, "delete", None)?,
+            &item(app, &l, "select_all", Some("CmdOrCtrl+A"))?,
             &sep()?,
-            &item(app, "find", "Find…", Some("CmdOrCtrl+F"))?,
-            &item(app, "find_replace", "Find and Replace…", Some("CmdOrCtrl+Alt+F"))?,
+            &item(app, &l, "find", Some("CmdOrCtrl+F"))?,
+            &item(app, &l, "find_replace", Some("CmdOrCtrl+Alt+F"))?,
             // Ctrl+G turns letters into Greek in math, so Windows and Linux use F3
-            &item(app, "find_next", "Find Next", Some(if mac { "Cmd+G" } else { "F3" }))?,
-            &item(app, "find_prev", "Find Previous", Some(if mac { "Cmd+Shift+G" } else { "Shift+F3" }))?,
+            &item(app, &l, "find_next", Some(if mac { "Cmd+G" } else { "F3" }))?,
+            &item(app, &l, "find_prev", Some(if mac { "Cmd+Shift+G" } else { "Shift+F3" }))?,
         ],
     )?;
     let insert = Submenu::with_items(
         app,
-        "Insert",
+        l.get("menu_insert"),
         true,
         &[
-            &item(app, "insert_math", "Math", Some("CmdOrCtrl+Shift+M"))?,
-            &item(app, "insert_text", "Text Region", Some("CmdOrCtrl+Shift+T"))?,
-            &item(app, "insert_image", "Image…", Some("CmdOrCtrl+Shift+I"))?,
-            &item(app, "insert_table", "Table", Some("CmdOrCtrl+Alt+T"))?,
-            &item(app, "import_csv", "Table from CSV…", None)?,
-            &item(app, "insert_plot", "Plot", Some("CmdOrCtrl+Alt+P"))?,
-            &item(app, "insert_plot3d", "3D Plot", None)?,
-            &item(app, "insert_area", "Area", None)?,
-            &item(app, "insert_solve", "Solve Block", None)?,
-            &item(app, "insert_choice", "Choice", None)?,
+            &item(app, &l, "insert_math", Some("CmdOrCtrl+Shift+M"))?,
+            &item(app, &l, "insert_text", Some("CmdOrCtrl+Shift+T"))?,
+            &item(app, &l, "insert_image", Some("CmdOrCtrl+Shift+I"))?,
+            &item(app, &l, "insert_table", Some("CmdOrCtrl+Alt+T"))?,
+            &item(app, &l, "import_csv", None)?,
+            &item(app, &l, "insert_plot", Some("CmdOrCtrl+Alt+P"))?,
+            &item(app, &l, "insert_plot3d", None)?,
+            &item(app, &l, "insert_area", None)?,
+            &item(app, &l, "insert_solve", None)?,
+            &item(app, &l, "insert_choice", None)?,
             // ⌘↩ (on the page only, Canvas.tsx): as a menu accelerator it would take ⌘↩ from text
-            &item(app, "insert_pagebreak", "Page Break", None)?,
+            &item(app, &l, "insert_pagebreak", None)?,
             &sep()?,
-            &item(app, "insert_toc", "Table of Contents", None)?,
-            &item(app, "insert_figures", "List of Figures", None)?,
-            &item(app, "insert_tables", "List of Tables", None)?,
-            &item(app, "insert_checks", "Summary of Checks", None)?,
+            &item(app, &l, "insert_toc", None)?,
+            &item(app, &l, "insert_figures", None)?,
+            &item(app, &l, "insert_tables", None)?,
+            &item(app, &l, "insert_checks", None)?,
             &sep()?,
-            &item(app, "insert_ref", "Cross-Reference…", Some("CmdOrCtrl+Shift+R"))?,
-            &item(app, "insert_result_field", "Result of a Variable…", None)?,
+            &item(app, &l, "insert_ref", Some("CmdOrCtrl+Shift+R"))?,
+            &item(app, &l, "insert_result_field", None)?,
         ],
     )?;
     let format = Submenu::with_items(
         app,
-        "Format",
+        l.get("menu_format"),
         true,
         &[
-            &item(app, "fmt_bold", "Bold", Some("CmdOrCtrl+B"))?,
-            &item(app, "fmt_italic", "Italic", Some("CmdOrCtrl+I"))?,
-            &item(app, "fmt_underline", "Underline", Some("CmdOrCtrl+U"))?,
-            &item(app, "fmt_strike", "Strikethrough", None)?,
+            &item(app, &l, "fmt_bold", Some("CmdOrCtrl+B"))?,
+            &item(app, &l, "fmt_italic", Some("CmdOrCtrl+I"))?,
+            &item(app, &l, "fmt_underline", Some("CmdOrCtrl+U"))?,
+            &item(app, &l, "fmt_strike", None)?,
             &sep()?,
-            &item(app, "fmt_align_left", "Align Left", None)?,
-            &item(app, "fmt_align_center", "Center", None)?,
-            &item(app, "fmt_align_right", "Align Right", None)?,
-            &item(app, "fmt_align_justify", "Justify", None)?,
+            &item(app, &l, "fmt_align_left", None)?,
+            &item(app, &l, "fmt_align_center", None)?,
+            &item(app, &l, "fmt_align_right", None)?,
+            &item(app, &l, "fmt_align_justify", None)?,
             &sep()?,
-            &item(app, "fmt_bullets", "Bulleted List", None)?,
-            &item(app, "fmt_numbers", "Numbered List", None)?,
+            &item(app, &l, "fmt_bullets", None)?,
+            &item(app, &l, "fmt_numbers", None)?,
             &sep()?,
             // how the selected formulas show their results (#188; app/src/resultDisplay.ts)
             &Submenu::with_items(
                 app,
-                "Result Display",
+                l.get("menu_result_display"),
                 true,
                 &[
-                    &item(app, "display_formula_result", "Formula and Result", None)?,
-                    &item(app, "display_formula", "Hide Result", None)?,
-                    &item(app, "display_result", "Result Only", None)?,
-                    &item(app, "display_name_result", "Omit Formula", None)?,
-                    &item(app, "display_substituted", "Show All with Values", None)?,
+                    &item(app, &l, "display_formula_result", None)?,
+                    &item(app, &l, "display_formula", None)?,
+                    &item(app, &l, "display_result", None)?,
+                    &item(app, &l, "display_name_result", None)?,
+                    &item(app, &l, "display_substituted", None)?,
                     &sep()?,
-                    &item(app, "display_next", "Next Result Display", Some("CmdOrCtrl+Alt+R"))?,
+                    &item(app, &l, "display_next", Some("CmdOrCtrl+Alt+R"))?,
                 ],
             )?,
         ],
     )?;
     let arrange = Submenu::with_items(
         app,
-        "Arrange",
+        l.get("menu_arrange"),
         true,
         &[
-            &item(app, "arrange_left", "Align Left Edges", None)?,
-            &item(app, "arrange_hcenter", "Align Centres", None)?,
-            &item(app, "arrange_right", "Align Right Edges", None)?,
+            &item(app, &l, "arrange_left", None)?,
+            &item(app, &l, "arrange_hcenter", None)?,
+            &item(app, &l, "arrange_right", None)?,
             &sep()?,
-            &item(app, "arrange_top", "Align Tops", None)?,
-            &item(app, "arrange_vcenter", "Align Middles", None)?,
-            &item(app, "arrange_bottom", "Align Bottoms", None)?,
+            &item(app, &l, "arrange_top", None)?,
+            &item(app, &l, "arrange_vcenter", None)?,
+            &item(app, &l, "arrange_bottom", None)?,
             &sep()?,
-            &item(app, "distribute_x", "Distribute Horizontally", None)?,
-            &item(app, "distribute_y", "Distribute Vertically", None)?,
+            &item(app, &l, "distribute_x", None)?,
+            &item(app, &l, "distribute_y", None)?,
         ],
     )?;
     let view = Submenu::with_items(
         app,
-        "View",
+        l.get("menu_view"),
         true,
         &[
-            &item(app, "command_palette", "Command Palette…", Some("CmdOrCtrl+K"))?,
-            &item(app, "search_notebook", "Search Notebook…", Some("CmdOrCtrl+Shift+F"))?,
+            &item(app, &l, "command_palette", Some("CmdOrCtrl+K"))?,
+            &item(app, &l, "search_notebook", Some("CmdOrCtrl+Shift+F"))?,
             &sep()?,
-            &item(app, "toggle_sidebar", "Show Sidebar", Some("CmdOrCtrl+Backslash"))?,
-            &item(app, "page_view", "Page View", Some("CmdOrCtrl+Shift+P"))?,
+            &item(app, &l, "toggle_sidebar", Some("CmdOrCtrl+Backslash"))?,
+            &item(app, &l, "page_view", Some("CmdOrCtrl+Shift+P"))?,
             // the printable column and page breaks on the free canvas (an app setting, the UI keeps it)
-            &item(app, "toggle_page_guides", "Show Page Guides", None)?,
-            &item(app, "toggle_inspector", "Show Inspector", Some("CmdOrCtrl+Alt+I"))?,
+            &item(app, &l, "toggle_page_guides", None)?,
+            &item(app, &l, "toggle_inspector", Some("CmdOrCtrl+Alt+I"))?,
             &sep()?,
-            &item(app, "zoom_in", "Zoom In", Some("CmdOrCtrl+="))?,
-            &item(app, "zoom_out", "Zoom Out", Some("CmdOrCtrl+-"))?,
-            &item(app, "zoom_reset", "Actual Size", Some("CmdOrCtrl+0"))?,
-            &item(app, "zoom_fit_width", "Zoom to Width", None)?,
-            &item(app, "zoom_fit_page", "Zoom to Page", None)?,
+            &item(app, &l, "zoom_in", Some("CmdOrCtrl+="))?,
+            &item(app, &l, "zoom_out", Some("CmdOrCtrl+-"))?,
+            &item(app, &l, "zoom_reset", Some("CmdOrCtrl+0"))?,
+            &item(app, &l, "zoom_fit_width", None)?,
+            &item(app, &l, "zoom_fit_page", None)?,
             &sep()?,
-            &item(app, "next_error", "Next Error", Some("CmdOrCtrl+'"))?,
+            &item(app, &l, "next_error", Some("CmdOrCtrl+'"))?,
             &sep()?,
-            &PredefinedMenuItem::fullscreen(app, None)?,
+            &PredefinedMenuItem::fullscreen(app, Some(&l.get("fullscreen")))?,
         ],
     )?;
     let window = Submenu::with_items(
         app,
-        "Window",
+        l.get("menu_window"),
         true,
-        &[&PredefinedMenuItem::minimize(app, None)?, &PredefinedMenuItem::maximize(app, None)?],
+        &[
+            &PredefinedMenuItem::minimize(app, Some(&l.get("minimize")))?,
+            &PredefinedMenuItem::maximize(
+                app,
+                Some(&l.get(if mac { "maximize" } else { "maximize_plain" })),
+            )?,
+        ],
     )?;
-    let help_item = item(app, "help", "Quire Help", Some(if mac { "Cmd+Shift+/" } else { "F1" }))?;
-    let updates = item(app, "check_updates", "Check for Updates…", None)?;
+    let help_item = item(app, &l, "help", Some(if mac { "Cmd+Shift+/" } else { "F1" }))?;
+    let updates = item(app, &l, "check_updates", None)?;
     if mac {
         let app_menu = Submenu::with_items(
             app,
-            "Quire",
+            l.get("menu_app"),
             true,
             &[
-                &PredefinedMenuItem::about(app, Some("About Quire"), Some(about))?,
+                &PredefinedMenuItem::about(app, Some(&l.get("about")), Some(about.clone()))?,
                 &updates,
                 &sep()?,
                 &settings,
                 &sep()?,
-                &PredefinedMenuItem::services(app, None)?,
+                &PredefinedMenuItem::services(app, Some(&l.get("services")))?,
                 &sep()?,
-                &PredefinedMenuItem::hide(app, None)?,
-                &PredefinedMenuItem::hide_others(app, None)?,
-                &PredefinedMenuItem::show_all(app, None)?,
+                &PredefinedMenuItem::hide(app, Some(&l.get("hide")))?,
+                &PredefinedMenuItem::hide_others(app, Some(&l.get("hide_others")))?,
+                &PredefinedMenuItem::show_all(app, Some(&l.get("show_all")))?,
                 &sep()?,
-                &PredefinedMenuItem::quit(app, None)?,
+                &PredefinedMenuItem::quit(app, Some(&l.get("quit")))?,
             ],
         )?;
-        let help = Submenu::with_items(app, "Help", true, &[&help_item])?;
+        let help = Submenu::with_items(app, l.get("menu_help"), true, &[&help_item])?;
         return Menu::with_items(
             app,
             &[&app_menu, &file, &edit, &insert, &format, &arrange, &view, &window, &help],
@@ -740,9 +779,14 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     }
     let help = Submenu::with_items(
         app,
-        "Help",
+        l.get("menu_help"),
         true,
-        &[&help_item, &updates, &sep()?, &PredefinedMenuItem::about(app, Some("About Quire"), Some(about))?],
+        &[
+            &help_item,
+            &updates,
+            &sep()?,
+            &PredefinedMenuItem::about(app, Some(&l.get("about")), Some(about.clone()))?,
+        ],
     )?;
     Menu::with_items(app, &[&file, &edit, &insert, &format, &arrange, &view, &window, &help])
 }
@@ -857,6 +901,7 @@ fn main() {
     let built = tauri::Builder::default()
         .manage::<Requests>(Mutex::new(OpenRequests { ready: false, pending }))
         .manage::<Chosen>(Mutex::new(chosen))
+        .manage::<MenuLabels>(MenuLabels::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
@@ -895,6 +940,11 @@ fn main() {
             }
             let config = app.config().app.windows.first().cloned().ok_or("tauri.conf.json has no window")?;
             let mut window = WebviewWindowBuilder::from_config(app.handle(), &config)?;
+            // the system's language for the UI's "System" choice, before its first paint (labels.rs)
+            if let Some(tag) = labels::system_locale() {
+                window =
+                    window.initialization_script(format!("window.__QUIRE_SYSTEM_LOCALE__ = {};", json!(tag)));
+            }
             if let Some((input, output)) = &job {
                 let (Some(open), Some(pdf)) = (input.to_str(), output.to_str()) else {
                     return Err("export paths must be UTF-8".into());
@@ -948,7 +998,8 @@ fn main() {
             save_recovery,
             take_recovery,
             clear_recovery,
-            open_release_notes
+            open_release_notes,
+            set_menu_labels
         ])
         .build(context);
     let app = match built {

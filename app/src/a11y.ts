@@ -128,7 +128,9 @@ export function arrowFocus(
   const vertical = axis !== "horizontal";
   if (e.key === "Home") next = items[0];
   else if (e.key === "End") next = items[items.length - 1];
+  // i18n-ignore-next: key names
   else if (at < 0 && ["ArrowDown", "ArrowRight"].includes(e.key)) next = items[0];
+  // i18n-ignore-next
   else if (at < 0 && ["ArrowUp", "ArrowLeft"].includes(e.key)) next = items[items.length - 1];
   else if (horizontal && e.key === "ArrowRight") next = items[(at + 1) % items.length];
   else if (horizontal && e.key === "ArrowLeft") next = items[(at - 1 + items.length) % items.length];

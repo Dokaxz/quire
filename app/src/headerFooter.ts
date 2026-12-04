@@ -1,25 +1,31 @@
 // Headers and footers edited on the page: while editing, fields are chips (one unit to delete,
 // named in words); in the document they stay the `{page}` text of docs/02-file-format.md §3.
 
+import { type Key, t } from "./i18n";
+
 export type Band = "header" | "footer";
 export type Slot = "left" | "center" | "right";
 export const SLOTS: Slot[] = ["left", "center", "right"];
 
-/** The fields a header or footer can hold, with the name its chip shows. */
-export const FIELDS: [key: string, name: string][] = [
-  ["page", "Page"],
-  ["pages", "Pages"],
-  ["date", "Date"],
-  ["time", "Time"],
-  ["file", "File"],
-  ["title", "Title"],
-  ["author", "Author"],
-  ["company", "Company"],
-  ["section", "Section"],
+/** The fields a header or footer can hold, with the message naming its chip. */
+export const FIELDS: [key: string, name: Key][] = [
+  ["page", "field.page"],
+  ["pages", "field.pages"],
+  ["date", "field.date"],
+  ["time", "field.time"],
+  ["file", "field.file"],
+  ["title", "field.title"],
+  ["author", "field.author"],
+  ["company", "field.company"],
+  ["section", "field.section"],
 ];
 
 const NAMES = new Map(FIELDS);
-export const fieldName = (key: string) => NAMES.get(key) ?? key;
+/** The name a field's chip shows, in the interface's language. */
+export const fieldName = (key: string) => {
+  const name = NAMES.get(key);
+  return name ? t(name) : key;
+};
 
 /** A slot's text in pieces: plain text, or a field. Unknown `{words}` stay text. */
 export type Token = string | { field: string };

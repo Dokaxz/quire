@@ -2,6 +2,7 @@
 // value the variable has at the end of the document, optionally in a unit of your choice.
 import { createMemo, createSignal, For, onMount, Show } from "solid-js";
 import { useModal } from "./a11y";
+import { t } from "./i18n";
 import { focusedTextField } from "./fieldKeys";
 import { resultField } from "./fields";
 import { prettyValue } from "./math";
@@ -18,7 +19,7 @@ export function openResultPicker() {
   const field = focusedTextField();
   if (field?.classList.contains("cell-input")) return setTarget({ kind: "cell", input: field });
   if (activeView()) return setTarget({ kind: "text" });
-  flash("Put the cursor in text or a table cell first");
+  flash(t("resultPicker.noTarget"));
 }
 
 /** The plain variables the document defines, in reading order, each with its last value. */
@@ -98,17 +99,17 @@ function Dialog() {
   useModal(() => el);
   return (
     <div class="modal-backdrop palette-backdrop" onPointerDown={(e) => e.target === e.currentTarget && close()}>
-      <div class="palette" role="dialog" aria-modal="true" aria-label="Insert the result of a variable" ref={el}>
+      <div class="palette" role="dialog" aria-modal="true" aria-label={t("resultPicker.title")} ref={el}>
         <input
           ref={input}
           class="palette-input"
           role="combobox"
-          aria-label="Variable"
+          aria-label={t("resultPicker.variable")}
           aria-expanded="true"
           aria-controls="result-list"
           aria-autocomplete="list"
           aria-activedescendant={results().length ? `result-item-${active()}` : undefined}
-          placeholder="Show the result of a variable"
+          placeholder={t("resultPicker.placeholder")}
           value={query()}
           spellcheck={false}
           autocomplete="off"
@@ -120,12 +121,12 @@ function Dialog() {
         />
         <div class="ref-styles">
           <label class="ref-styles-label" for="result-unit">
-            Show in
+            {t("resultPicker.showIn")}
           </label>
           <input
             id="result-unit"
             class="result-unit"
-            placeholder="its own unit"
+            placeholder={t("resultPicker.ownUnit")}
             value={unit()}
             spellcheck={false}
             autocomplete="off"
@@ -133,12 +134,12 @@ function Dialog() {
             onKeyDown={onKey}
           />
         </div>
-        <div class="palette-list" ref={list} role="listbox" id="result-list" aria-label="Variables">
+        <div class="palette-list" ref={list} role="listbox" id="result-list" aria-label={t("resultPicker.variables")}>
           <For
             each={results()}
             fallback={
               <div class="palette-empty">
-                {all.length ? "Nothing matches" : "No variables yet: define one with :=, such as M := 54 kN*m."}
+                {all.length ? t("resultPicker.nothingMatches") : t("resultPicker.noVariables")}
               </div>
             }
           >
@@ -161,7 +162,7 @@ function Dialog() {
           </For>
         </div>
         <div class="palette-foot">
-          Shows the value at the end of the document, kept current. Typed in text: {"{= M}"} or {"{= M in kN*m}"}.
+          {t("resultPicker.foot")} {"{= M}"} {t("resultPicker.or")} {"{= M in kN*m}"}.
         </div>
       </div>
     </div>

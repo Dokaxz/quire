@@ -27,6 +27,7 @@ import { fontStack } from "./typography";
 import { runAppCommand } from "./store";
 import { completionKey, hideCompletions, showCompletions } from "./Completion";
 import { commandsFor, completions, exact, isTemplate, type Sym } from "./symbols";
+import { t } from "./i18n";
 import {
   doubleDollar,
   enterFromText,
@@ -81,7 +82,7 @@ const isTight = (list: HTMLElement) =>
 function keptDom(n: PMNode): HTMLElement {
   const dom = document.createElement("div");
   dom.className = "djot-kept";
-  dom.title = "This part can't be edited here; it is kept as written";
+  dom.title = t("text.kept");
   const html = String(n.attrs.html);
   if (html.trim()) {
     dom.innerHTML = html;
@@ -907,7 +908,7 @@ class MathChip implements NodeView {
     this.dom.contentEditable = "false";
     this.input = document.createElement("input");
     this.input.value = node.attrs.expr;
-    this.input.placeholder = "math";
+    this.input.placeholder = t("text.mathPlaceholder");
     this.input.spellcheck = false;
     this.fit();
     this.input.addEventListener("input", () => {

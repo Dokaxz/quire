@@ -25,6 +25,7 @@ import {
   updateRegion,
 } from "./store";
 import type { Region } from "./types";
+import { t as tr } from "./i18n";
 
 export interface Column {
   width?: number;
@@ -360,11 +361,11 @@ export function structure(op: "row_above" | "row_below" | "col_left" | "col_righ
       [at, delta] = [c1 + 1, 1];
       break;
     case "delete_rows":
-      if (r1 - r0 + 1 >= h) return flash("A table keeps at least one row");
+      if (r1 - r0 + 1 >= h) return flash(tr("table.keepRow"));
       [at, delta] = [r0, -(r1 - r0 + 1)];
       break;
     case "delete_cols":
-      if (c1 - c0 + 1 >= w) return flash("A table keeps at least one column");
+      if (c1 - c0 + 1 >= w) return flash(tr("table.keepColumn"));
       [at, delta] = [c0, -(c1 - c0 + 1)];
       break;
   }
@@ -470,20 +471,20 @@ export function tableCommand(id: string): boolean {
 
 export function tableMenuItems(run: (fn: () => void) => () => void) {
   return [
-    { label: "Insert Row Above", run: run(() => structure("row_above")) },
-    { label: "Insert Row Below", run: run(() => structure("row_below")) },
-    { label: "Insert Column Left", run: run(() => structure("col_left")) },
-    { label: "Insert Column Right", run: run(() => structure("col_right")) },
+    { label: tr("table.menu.rowAbove"), run: run(() => structure("row_above")) },
+    { label: tr("table.menu.rowBelow"), run: run(() => structure("row_below")) },
+    { label: tr("table.menu.colLeft"), run: run(() => structure("col_left")) },
+    { label: tr("table.menu.colRight"), run: run(() => structure("col_right")) },
     null,
-    { label: "Delete Rows", run: run(() => structure("delete_rows")) },
-    { label: "Delete Columns", run: run(() => structure("delete_cols")) },
+    { label: tr("table.menu.deleteRows"), run: run(() => structure("delete_rows")) },
+    { label: tr("table.menu.deleteCols"), run: run(() => structure("delete_cols")) },
     null,
-    { label: "Sort Ascending by This Column", run: run(() => sortRows(false)) },
-    { label: "Sort Descending by This Column", run: run(() => sortRows(true)) },
+    { label: tr("table.menu.sortAsc"), run: run(() => sortRows(false)) },
+    { label: tr("table.menu.sortDesc"), run: run(() => sortRows(true)) },
     null,
-    { label: "Fill Down", shortcut: "⌘D", run: run(() => fill("down")) },
-    { label: "Fill Right", run: run(() => fill("right")) },
-    { label: "Clear Cells", shortcut: "⌫", run: run(clearSelection) },
+    { label: tr("table.menu.fillDown"), shortcut: "⌘D", run: run(() => fill("down")) },
+    { label: tr("table.menu.fillRight"), run: run(() => fill("right")) },
+    { label: tr("table.menu.clearCells"), shortcut: "⌫", run: run(clearSelection) },
     null,
   ];
 }
@@ -537,13 +538,17 @@ export async function importCsv() {
   const file = await pickCsv();
   if (!file) return;
   const rows = parseCsv(await file.text());
-  if (!rows.length) return flash(`${file.name} has no cells to import`);
+  if (!rows.length) return flash(tr("table.noCells", { file: file.name }));
   const taken = new Set(layout().list.map((p) => p.region.name));
   const base = tableNameFrom(file.name);
   let name = base;
   for (let n = 2; name && taken.has(name); n++) name = `${base}_${n}`;
   insertTable(rows, name);
-  flash(`Imported ${rows.length} rows from ${file.name}${name ? ` as the table ${name}` : ""}`);
+  flash(
+    name
+      ? tr("table.importedAs", { count: rows.length, file: file.name, name })
+      : tr("table.imported", { count: rows.length, file: file.name }),
+  );
 }
 
 /** Whether the results on screen are still to be replaced by those of the document as it is now. */
@@ -581,9 +586,9 @@ export async function exportCsv(id: string) {
   if (!path) return;
   try {
     await api.exportCsv(path, csv);
-    flash(`Exported ${rows.length} rows`);
+    flash(tr("table.exported", { count: rows.length }));
   } catch (e) {
-    flash(`Could not export the table: ${(e as Error).message}`);
+    flash(tr("table.exportFailed", { error: (e as Error).message }));
   }
 }
 
@@ -903,7 +908,9 @@ export function SheetGrid(props: { p: Placed; ghostFrom?: number; rows?: [number
       tabIndex={editing() && !later ? 0 : -1}
       // while editing, a spreadsheet grid whose active cell (B2) a screen reader follows
       role={editing() ? "group" : undefined}
-      aria-label={editing() ? `Table ${(r().name as string | undefined) ?? ""}`.trim() : undefined}
+      aria-label={
+        editing() ? (r().name ? tr("table.named", { name: r().name as string }) : tr("table.table")) : undefined
+      }
       aria-activedescendant={editing() && draft() === null ? `${r().id}-cell-${sel().r}-${sel().c}` : undefined}
       data-sheet={r().id}
       onKeyDown={onGridKey}
@@ -929,7 +936,7 @@ export function SheetGrid(props: { p: Placed; ghostFrom?: number; rows?: [number
         class="sheet"
         classList={{ "head-row": !!r().header?.row, "head-col": !!r().header?.column, editing: editing() }}
         role={editing() ? "grid" : undefined}
-        aria-label={(r().name as string | undefined) ?? "Table"}
+        aria-label={(r().name as string | undefined) ?? tr("table.table")}
         aria-multiselectable={editing() || undefined}
         onPointerEnter={measureEdges}
         style={
@@ -960,7 +967,7 @@ export function SheetGrid(props: { p: Placed; ghostFrom?: number; rows?: [number
             <tr>
               <th
                 class="corner"
-                aria-label="Select all"
+                aria-label={tr("table.selectAll")}
                 onPointerDown={(e) => (e.preventDefault(), tableCommand("select_all"))}
               />
               <For each={colIdx()}>
@@ -1055,7 +1062,7 @@ export function SheetGrid(props: { p: Placed; ghostFrom?: number; rows?: [number
                         >
                           <input
                             class="cell-input"
-                            aria-label={`Cell ${cellName(i, j)}`}
+                            aria-label={tr("table.cell", { cell: cellName(i, j) })}
                             value={draft() ?? ""}
                             spellcheck={false}
                             autocomplete="off"
@@ -1086,7 +1093,7 @@ export function SheetGrid(props: { p: Placed; ghostFrom?: number; rows?: [number
             <div
               class="col-grip"
               style={{ left: `${e.x - 3}px`, height: `${e.h}px` }}
-              title="Drag to resize · double-click to fit"
+              title={tr("table.resize")}
               onPointerDown={(ev) => dragEdge(ev, e.j)}
               onDblClick={(ev) => {
                 ev.stopPropagation();

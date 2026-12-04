@@ -11,7 +11,16 @@ import { setCaretName } from "./trace";
 import { paletteOpen } from "./Palette";
 import { prefs } from "./settings";
 import { isMac } from "./api";
-import { announceFirst, completionKey, hideCompletions, type Item, openList, showCompletions } from "./Completion";
+import {
+  announceFirst,
+  completionKey,
+  hideCompletions,
+  type Item,
+  kindWord,
+  openList,
+  showCompletions,
+} from "./Completion";
+import { t } from "./i18n";
 import { nameHtml, prettyValue } from "./math";
 import { drawLine, type Said } from "./mathDraw";
 import { deletedWords, placeWords } from "./mathPlace";
@@ -48,7 +57,6 @@ import {
   cycleOrder,
   currentMeaning,
   forgetMeanings,
-  KIND_WORD,
   knownMeanings,
   knownShowIn,
   knownUnitMeanings,
@@ -850,7 +858,7 @@ export function MathInPlace(props: { r: Region; line?: MathLine; inline?: Inline
       note: about,
       kind: c.kind,
       html: `${c.quotedOnly ? "'" : ""}${nameHtml(c.name, c.kind)}`,
-      speak: `${c.name}, ${KIND_WORD[c.kind]}, ${about}`,
+      speak: `${c.name}, ${kindWord(c.kind)}, ${about}`,
     };
   };
 
@@ -906,7 +914,7 @@ export function MathInPlace(props: { r: Region; line?: MathLine; inline?: Inline
       const same = items.length === 1 && items[0].insert === written;
       if (!items.length || (!asked && same)) {
         if (openList()?.list === "names") hideCompletions();
-        if (toSay) announce(`Nothing named ${prefix || "here"}`);
+        if (toSay) announce(prefix ? t("math.nothingNamed", { name: prefix }) : t("math.nothingHere"));
         toSay = false;
         return;
       }
@@ -926,14 +934,16 @@ export function MathInPlace(props: { r: Region; line?: MathLine; inline?: Inline
   /** ⌥Enter: the name at the caret takes its next meaning here (yours → unit → constant). */
   const cycleName = async () => {
     const here = nameHere();
-    if (!here) return announce("No name at the caret");
+    if (!here) return announce(t("math.noNameAtCaret"));
     const version = s.version;
     const order = cycleOrder(await meanings(viewId, here.name), here.name);
     if (s.version !== version || state.editing !== owner) return;
     if (order.length < 2) {
       const only = order[0];
       return announce(
-        only ? `${here.name} is only a ${KIND_WORD[only.kind]} here` : `${here.name} has no other meaning here`,
+        only
+          ? t("math.onlyMeaning", { name: here.name, kind: kindWord(only.kind) })
+          : t("math.noOtherMeaning", { name: here.name }),
       );
     }
     // as the text writes it, for telling which meaning it has now
@@ -948,7 +958,7 @@ export function MathInPlace(props: { r: Region; line?: MathLine; inline?: Inline
     };
     const next = order[(currentMeaning(order, span, before + written) + 1) % order.length];
     replaceName(here, next.insert);
-    announce(`${next.name}, ${KIND_WORD[next.kind]}, ${prettyValue(next.preview)}`);
+    announce(`${next.name}, ${kindWord(next.kind)}, ${prettyValue(next.preview)}`);
   };
 
   // after `=`: the units the result can be shown in, each with the result in it
@@ -1250,7 +1260,7 @@ export function MathInPlace(props: { r: Region; line?: MathLine; inline?: Inline
       <textarea
         ref={sink}
         class="mip-sink"
-        aria-label="Math"
+        aria-label={t("math.math")}
         aria-description={toLinear(s)}
         autocomplete="off"
         spellcheck={false}

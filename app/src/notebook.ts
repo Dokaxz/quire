@@ -7,6 +7,7 @@ import { announce } from "./a11y";
 import { api, DOC_EXT } from "./api";
 import { commitEditing, flash, loadDoc, markSaved, revealRegion, setState, state } from "./store";
 import type { Doc } from "./types";
+import { type Key, t } from "./i18n";
 
 export interface NbNode {
   kind: "section" | "note";
@@ -256,7 +257,7 @@ export function flushSave(): Promise<void> {
     .then(() => {
       if (state.path === path) markSaved(rev);
     })
-    .catch((e) => flash(`Could not save ${titleOf(rel)}: ${(e as Error).message}`));
+    .catch((e) => flash(t("notebook.couldNotSave", { name: titleOf(rel), error: (e as Error).message })));
   return saving;
 }
 
@@ -351,7 +352,7 @@ export async function openNote(rel: string, region?: string | null) {
     try {
       doc = await api.open(path);
     } catch (e) {
-      flash(`Could not open ${titleOf(rel)}: ${(e as Error).message}`);
+      flash(t("notebook.couldNotOpen", { name: titleOf(rel), error: (e as Error).message }));
       return void refresh();
     }
     loadDoc(doc, path);
@@ -425,13 +426,13 @@ function follow(from: string, to: string) {
 
 /** Do a change on disk, then reread the folder. `apply` runs in between, so the open note
  *  already follows a rename or move when the new listing arrives. */
-async function run<T>(what: string, fn: () => Promise<T>, apply?: (v: T) => void): Promise<T | undefined> {
+async function run<T>(what: Key, fn: () => Promise<T>, apply?: (v: T) => void): Promise<T | undefined> {
   try {
     const v = await fn();
     apply?.(v);
     return v;
   } catch (e) {
-    flash(`Could not ${what}: ${(e as Error).message}`);
+    flash(t(what, { error: (e as Error).message }));
     return undefined;
   } finally {
     await refresh();
@@ -453,7 +454,9 @@ export async function newNote(dir?: string, index?: number) {
   if (!nb.book) return;
   if (dir === undefined) ({ dir, index } = besideCurrent());
   const at = dir;
-  const rel = await run("make a note", () => call<string>("create_note", { dir: at, ext: DOC_EXT, index }));
+  const rel = await run("notebook.couldNot.makeNote", () =>
+    call<string>("create_note", { dir: at, ext: DOC_EXT, index }),
+  );
   if (!rel) return;
   if (dir) setExpanded(dir, true);
   await openNote(rel);
@@ -472,7 +475,7 @@ export async function newSection(dir?: string, index?: number) {
     index = at < 0 ? undefined : at + 1;
   }
   const at = dir;
-  const rel = await run("make a section", () => call<string>("create_section", { dir: at, index }));
+  const rel = await run("notebook.couldNot.makeSection", () => call<string>("create_section", { dir: at, index }));
   if (!rel) return;
   if (dir) setExpanded(dir, true);
   setExpanded(rel, true);
@@ -488,7 +491,9 @@ export async function newSectionWith(rels: string[]) {
   if (!nb.book || first === undefined) return;
   const dir = parentOf(first);
   const index = childrenOf(dir).findIndex((n) => n.rel === first);
-  const sec = await run("make a section", () => call<string>("create_section", { dir, index: Math.max(0, index) }));
+  const sec = await run("notebook.couldNot.makeSection", () =>
+    call<string>("create_section", { dir, index: Math.max(0, index) }),
+  );
   if (!sec) return;
   await moveItems(items, sec, 0, { undo: false, quiet: true });
   if (dir) setExpanded(dir, true);
@@ -503,7 +508,7 @@ export async function rename(rel: string, name: string) {
   if (!current || name.trim() === current.name) return;
   if (nb.current && within(nb.current, rel)) await flushSave();
   await run(
-    "rename it",
+    "notebook.couldNot.rename",
     () => call<string>("rename", { rel, name }),
     (to) => follow(rel, to),
   );
@@ -520,8 +525,9 @@ export const [lastMove, setLastMove] = createSignal<{ what: string; seq: number 
 let moveSeq = 0;
 
 const labelOf = (rels: string[]) =>
-  rels.length === 1 ? (find(rels[0])?.name ?? titleOf(rels[0])) : `${rels.length} items`;
-const sectionName = (to: string) => (to ? (find(to)?.name ?? baseOf(to)) : (nb.book?.name ?? "the notebook"));
+  rels.length === 1 ? (find(rels[0])?.name ?? titleOf(rels[0])) : t("notebook.items", { count: rels.length });
+const sectionName = (to: string) =>
+  to ? (find(to)?.name ?? baseOf(to)) : (nb.book?.name ?? t("notebook.theNotebook"));
 
 /**
  * Move sections and notes into section `to` (`""` is the notebook itself), side by side at
@@ -545,7 +551,7 @@ export async function moveItems(
   }));
   const what = labelOf(items);
   const moved = await run(
-    items.length > 1 ? "move them" : "move it",
+    items.length > 1 ? "notebook.couldNot.moveMany" : "notebook.couldNot.move",
     () => call<string[]>("move_many", { rels: items, to, index }),
     (now) => {
       batch(() => {
@@ -561,7 +567,7 @@ export async function moveItems(
     if (undoMoves.length > 20) undoMoves.shift();
   }
   if (!opts.quiet) {
-    const msg = `Moved ${what} to ${sectionName(to)}`;
+    const msg = t("notebook.moved", { what, where: sectionName(to) });
     announce(msg);
     if (opts.undo !== false) setLastMove({ what: msg, seq: ++moveSeq });
   }
@@ -585,19 +591,19 @@ export async function undoMove() {
     }
   }
   select(last.items.map((it) => (it.dir ? `${it.dir}/${baseOf(it.now)}` : baseOf(it.now))).filter((r) => find(r)));
-  announce(`Undid: moved ${last.what}`);
+  announce(t("notebook.undidMove", { what: last.what }));
   return true;
 }
 
 export async function duplicate(rel: string) {
   if (nb.current === rel) await flushSave();
-  const copy = await run("duplicate it", () => call<string>("duplicate", { rel }));
+  const copy = await run("notebook.couldNot.duplicate", () => call<string>("duplicate", { rel }));
   if (copy) await openNote(copy);
 }
 
 export async function setStyle(rel: string, style: { color?: string | null; icon?: string | null }) {
   const node = find(rel);
-  await run("change it", () =>
+  await run("notebook.couldNot.change", () =>
     call("set_style", {
       rel,
       color: style.color === undefined ? node?.color : style.color,
@@ -636,7 +642,7 @@ export async function trashItems(rels: string[]) {
     setState({ dirty: false });
   }
   let trashed = 0;
-  const ok = await run("move it to the Trash", async () => {
+  const ok = await run("notebook.couldNot.trash", async () => {
     for (const rel of items) {
       await call("trash", { rel });
       trashed++;
@@ -657,7 +663,7 @@ export async function trashItems(rels: string[]) {
   undoMoves.length = 0;
   setLastMove(null);
   select(nb.selected.filter((r) => !gone(r)));
-  flash(ok ? `Moved ${names} to the Trash` : `Moved ${trashed} of ${items.length} items to the Trash`);
+  flash(ok ? t("notebook.trashed", { names }) : t("notebook.trashedSome", { trashed, count: items.length }));
   if (holdsCurrent && (ok || currentGone)) {
     setNb("current", null);
     if (next) await openNote(next);

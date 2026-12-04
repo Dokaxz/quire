@@ -59,6 +59,7 @@ import type { Doc, RegionView } from "./types";
 import { closeMenu, setMenu } from "./menu";
 import { checks, failing, tableName } from "./checks";
 import { PagePopover } from "./Popover";
+import { type Key, nativeLabels, t } from "./i18n";
 import { editHeaderFooterInView, HeaderFooterToolbar, headerFooterUndo } from "./HeaderFooterBand";
 import { checkForUpdates, UpdateBanner } from "./Updates";
 import { setWelcomeOpen, Welcome } from "./Welcome";
@@ -128,7 +129,7 @@ import {
 } from "./store";
 
 function fileName(path: string | null): string {
-  if (!path) return localized(state.doc.meta?.title) || "Untitled";
+  if (!path) return localized(state.doc.meta?.title) || t("app.untitled");
   return path
     .replace(/[\\/]+$/, "")
     .split(/[\\/]/)
@@ -188,7 +189,7 @@ function loadAssets() {
     api
       .readAsset(bundle, src)
       .then((url) => setState("assets", src, url))
-      .catch((e) => flash(`Image ${src}: ${e.message ?? e}`))
+      .catch((e) => flash(t("errors.image", { src, error: e.message ?? e })))
       .finally(() => loadingAssets.delete(src));
   }
 }
@@ -223,7 +224,7 @@ export async function openPath(path: string) {
     adoptPath(path);
     if (!nb.current) addRecent(path);
   } catch (e) {
-    flash(`Could not open ${fileName(path)}: ${(e as Error).message}`);
+    flash(t("errors.open", { name: fileName(path), error: (e as Error).message }));
     // a moved or deleted file shouldn't stay in Open Recent
     forgetRecent(path);
   }
@@ -260,9 +261,9 @@ async function save(as = false) {
       adoptPath(path);
     }
     addRecent(path);
-    flash(`Saved ${fileName(path)}`);
+    flash(t("app.saved", { name: fileName(path) }));
   } catch (e) {
-    flash(`Could not save: ${(e as Error).message}`);
+    flash(t("errors.save", { error: (e as Error).message }));
   }
 }
 
@@ -286,7 +287,7 @@ async function openFile() {
     if (isSmathPath(file.name)) openImported(doc, file.name);
     else loadDoc(doc, null);
   } catch (e) {
-    flash(`Could not open ${file.name}: ${(e as Error).message}`);
+    flash(t("errors.open", { name: file.name, error: (e as Error).message }));
   }
 }
 
@@ -294,14 +295,14 @@ async function openFile() {
 async function openUrl(url: string) {
   try {
     const res = await fetch(url);
-    if (!res.ok) throw new Error(`the server answered ${res.status}`);
+    if (!res.ok) throw new Error(t("errors.serverAnswered", { status: String(res.status) }));
     const doc = await api.openBytes(base64(new Uint8Array(await res.arrayBuffer())));
     // an SMath worksheet opens as an import: titled after the file, its regions settled
     const file = new URL(url, location.href).pathname.split("/").pop() ?? url;
     if (isSmathPath(file)) openImported(doc, file);
     else loadDoc(doc, null);
   } catch (e) {
-    flash(`Could not open ${url}: ${(e as Error).message}`);
+    flash(t("errors.open", { name: url, error: (e as Error).message }));
   }
 }
 
@@ -310,7 +311,7 @@ async function openLinked(encoded: string) {
   try {
     loadDoc(await api.openJson(await decodeDoc(encoded)), null);
   } catch (e) {
-    flash(`Could not open this link: ${(e as Error).message}`);
+    flash(t("errors.openLink", { error: (e as Error).message }));
   }
 }
 
@@ -325,9 +326,9 @@ async function download() {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     markSaved(rev);
-    flash(`Downloaded ${a.download}`);
+    flash(t("app.downloaded", { name: a.download }));
   } catch (e) {
-    flash(`Could not save: ${(e as Error).message}`);
+    flash(t("errors.save", { error: (e as Error).message }));
   }
 }
 
@@ -429,7 +430,7 @@ async function exportPdf(target?: string) {
       await api.exportPdf(path, paperPoints(layout().geom), docTitle(), prefs.compressPhotos, pdfInfo(docTitle()));
     else window.print();
   });
-  if (isTauri) flash(`Exported ${path.split("/").pop()}`);
+  if (isTauri) flash(t("app.exported", { name: path.split("/").pop() ?? path }));
 }
 
 /**
@@ -450,10 +451,10 @@ async function exportWord() {
   const bundle = state.path ?? state.origin ?? "";
   if (path) {
     await api.exportDocx(path, unwrap(state.doc), bundle, options);
-    flash(`Exported ${path.split(/[\\/]/).pop()}`);
+    flash(t("app.exported", { name: path.split(/[\\/]/).pop() ?? path }));
   } else {
     downloadDocx(await api.docxBytes(unwrap(state.doc), bundle, options), name);
-    flash(`Downloaded ${name}`);
+    flash(t("app.downloaded", { name }));
   }
 }
 
@@ -491,8 +492,8 @@ async function runExportJob(job: { open: string; pdf: string }) {
 function openFileMenu(e: MouseEvent) {
   const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
   const k = isMac ? "⌘" : "Ctrl+";
-  const item = (label: string, id: string, shortcut?: string) => ({
-    label,
+  const item = (label: Key, id: string, shortcut?: string) => ({
+    label: t(label),
     shortcut,
     run: () => (closeMenu(), runCommand(id)),
   });
@@ -500,20 +501,20 @@ function openFileMenu(e: MouseEvent) {
     x: box.left,
     y: box.bottom + 4,
     items: [
-      item("New", "new", `${k}N`),
-      item("New from Template…", "new_from_template"),
-      item("Open…", "open", `${k}O`),
-      item(isWeb ? "Save (download)" : "Save", "save", `${k}S`),
-      ...(isWeb ? [] : [item("Save as Template…", "save_template")]),
+      item("toolbar.file.new", "new", `${k}N`),
+      item("toolbar.file.newFromTemplate", "new_from_template"),
+      item("toolbar.file.open", "open", `${k}O`),
+      item(isWeb ? "toolbar.file.saveDownload" : "toolbar.file.save", "save", `${k}S`),
+      ...(isWeb ? [] : [item("toolbar.file.saveTemplate", "save_template")]),
       null,
-      item("Share Link…", "share_link"),
-      item("Export as Word…", "export_docx"),
-      item("Export as PDF…", "export_pdf", `${k}E`),
-      item("Print…", "print", `${k}P`),
+      item("toolbar.file.shareLink", "share_link"),
+      item("toolbar.file.exportWord", "export_docx"),
+      item("toolbar.file.exportPdf", "export_pdf", `${k}E`),
+      item("toolbar.file.print", "print", `${k}P`),
       null,
-      item("Command Palette…", "command_palette", `${k}K`),
-      item("Settings…", "settings", `${k},`),
-      item("Quire Help", "help", `${k}?`),
+      item("toolbar.file.palette", "command_palette", `${k}K`),
+      item("toolbar.file.settings", "settings", `${k},`),
+      item("toolbar.file.help", "help", `${k}?`),
     ],
   });
 }
@@ -521,8 +522,8 @@ function openFileMenu(e: MouseEvent) {
 /** Insert ▾ in the toolbar: everything but math and text, which have their own buttons. */
 function openInsertMenu(e: MouseEvent) {
   const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
-  const item = (label: string, id: string, shortcut?: string) => ({
-    label,
+  const item = (label: Key, id: string, shortcut?: string) => ({
+    label: t(label),
     shortcut,
     run: () => (closeMenu(), runCommand(id)),
   });
@@ -530,22 +531,22 @@ function openInsertMenu(e: MouseEvent) {
     x: box.left,
     y: box.bottom + 4,
     items: [
-      item("Image…", "insert_image"),
-      item("Table", "insert_table", "⌥⌘T"),
-      item("Table from CSV…", "import_csv"),
-      item("Plot", "insert_plot", "⌥⌘P"),
-      item("3D Plot", "insert_plot3d"),
-      item("Area", "insert_area"),
-      item("Solve Block", "insert_solve"),
-      item("Choice", "insert_choice"),
-      item("Page Break", "insert_pagebreak", "⌘↩"),
+      item("toolbar.insert.image", "insert_image"),
+      item("toolbar.insert.table", "insert_table", "⌥⌘T"),
+      item("toolbar.insert.csv", "import_csv"),
+      item("toolbar.insert.plot", "insert_plot", "⌥⌘P"),
+      item("toolbar.insert.plot3d", "insert_plot3d"),
+      item("toolbar.insert.area", "insert_area"),
+      item("toolbar.insert.solve", "insert_solve"),
+      item("toolbar.insert.choice", "insert_choice"),
+      item("toolbar.insert.pagebreak", "insert_pagebreak", "⌘↩"),
       null,
-      item("Contents", "insert_toc"),
-      item("List of Figures", "insert_figures"),
-      item("List of Tables", "insert_tables"),
-      item("Summary of Checks", "insert_checks"),
+      item("toolbar.insert.toc", "insert_toc"),
+      item("toolbar.insert.figures", "insert_figures"),
+      item("toolbar.insert.tables", "insert_tables"),
+      item("toolbar.insert.checks", "insert_checks"),
       null,
-      item("Result of a Variable…", "insert_result_field"),
+      item("toolbar.insert.resultField", "insert_result_field"),
     ],
   });
 }
@@ -582,7 +583,7 @@ function liftPillsAbove(toast: HTMLElement) {
 function togglePageGuides() {
   const on = !prefs.pageBreaks;
   setPref("pageBreaks", on);
-  if (layout().pageView) flash(on ? "Page guides will show on the canvas" : "Page guides hidden on the canvas");
+  if (layout().pageView) flash(t(on ? "zoom.guidesShown" : "zoom.guidesHidden"));
 }
 
 /**
@@ -599,12 +600,18 @@ function openZoomMenu(e: MouseEvent) {
     x: box.right - 180,
     y: box.bottom + 4,
     items: [
-      { label: "Canvas", radio: true, checked: !pages, run: () => (closeMenu(), pages && togglePageView()) },
-      { label: "Pages", radio: true, checked: pages, shortcut: k, run: () => (closeMenu(), pages || togglePageView()) },
+      { label: t("zoom.canvas"), radio: true, checked: !pages, run: () => (closeMenu(), pages && togglePageView()) },
+      {
+        label: t("zoom.pages"),
+        radio: true,
+        checked: pages,
+        shortcut: k,
+        run: () => (closeMenu(), pages || togglePageView()),
+      },
       // the canvas's view options sit with its view (the web version has no View menu)
       ...(pages
         ? []
-        : [{ label: "Page Guides", checked: prefs.pageBreaks, run: () => (closeMenu(), togglePageGuides()) }]),
+        : [{ label: t("zoom.pageGuides"), checked: prefs.pageBreaks, run: () => (closeMenu(), togglePageGuides()) }]),
       null,
       ...[50, 75, 100, 125, 150, 200].map((p) => ({
         label: `${p}%`,
@@ -613,11 +620,14 @@ function openZoomMenu(e: MouseEvent) {
         run: to(p / 100),
       })),
       null,
-      { label: pages ? "Fit Page Width" : "Fit Printable Width", run: () => (closeMenu(), zoomToFit("width")) },
-      ...(pages ? [{ label: "Fit Whole Page", run: () => (closeMenu(), zoomToFit("page")) }] : []),
+      {
+        label: t(pages ? "zoom.fitPageWidth" : "zoom.fitPrintableWidth"),
+        run: () => (closeMenu(), zoomToFit("width")),
+      },
+      ...(pages ? [{ label: t("zoom.fitWholePage"), run: () => (closeMenu(), zoomToFit("page")) }] : []),
       null,
-      { label: "Zoom In", shortcut: "⌘=", run: () => (closeMenu(), zoomCenter(1.2)) },
-      { label: "Zoom Out", shortcut: "⌘-", run: () => (closeMenu(), zoomCenter(1 / 1.2)) },
+      { label: t("zoom.in"), shortcut: "⌘=", run: () => (closeMenu(), zoomCenter(1.2)) },
+      { label: t("zoom.out"), shortcut: "⌘-", run: () => (closeMenu(), zoomCenter(1 / 1.2)) },
     ],
   });
 }
@@ -671,9 +681,9 @@ function partText(region: string, view: string): string {
     typeof line === "string"
       ? line
       : part[0] === "m"
-        ? "math in text"
+        ? t("status.mathInText")
         : part[0] === "v"
-          ? "result field"
+          ? t("status.resultField")
           : regionText(region);
   return text.length > 34 ? `${text.slice(0, 33)}…` : text;
 }
@@ -699,7 +709,9 @@ function openChecksMenu(e: MouseEvent) {
     x: box.left,
     y: box.bottom + 4,
     items: list.map((c) => {
-      const where = c.cell ? `${regionText(c.id)} · ${c.row || `row ${c.cell[0] + 1}`}` : regionText(c.id);
+      const where = c.cell
+        ? `${regionText(c.id)} · ${c.row || t("status.row", { n: c.cell[0] + 1 })}`
+        : regionText(c.id);
       // the note says what is checked ("total deflection"), as the page's summary of checks does (#156)
       const note = c.cell ? undefined : layout().byId.get(c.id)?.region.note;
       return {
@@ -779,7 +791,7 @@ function runCommand(id: string) {
     case "duplicate":
       return state.hfEditing ? undefined : duplicateSelection();
     case "insert_image":
-      return insertImage().catch((e) => flash(`Could not insert the image: ${e.message ?? e}`));
+      return insertImage().catch((e) => flash(t("errors.insertImage", { error: e.message ?? e })));
     case "insert_table":
       return insertTable();
     case "import_csv":
@@ -795,7 +807,7 @@ function runCommand(id: string) {
     case "insert_ref":
       // a reference goes into text, at the caret
       if (activeView()) return setRefPickerOpen(true);
-      return flash("Put the cursor in text first");
+      return flash(t("app.cursorInText"));
     case "insert_result_field":
       return openResultPicker();
     case "insert_toc":
@@ -896,11 +908,11 @@ function runCommand(id: string) {
     case "toggle_page_guides":
       return togglePageGuides();
     case "export_pdf":
-      return exportPdf().catch((e) => flash(`Could not export: ${e.message ?? e}`));
+      return exportPdf().catch((e) => flash(t("errors.export", { error: e.message ?? e })));
     case "export_docx":
-      return exportWord().catch((e) => flash(`Could not export: ${e.message ?? e}`));
+      return exportWord().catch((e) => flash(t("errors.export", { error: e.message ?? e })));
     case "print":
-      return printDocument().catch((e) => flash(`Could not print: ${e.message ?? e}`));
+      return printDocument().catch((e) => flash(t("errors.print", { error: e.message ?? e })));
   }
 }
 
@@ -973,7 +985,7 @@ function speakChanges() {
             const due = resultDue === id;
             resultDue = null;
             const error = state.views[id]?.error;
-            if (error) announce(`Error: ${error}`, true);
+            if (error) announce(t("app.errorAnnounce", { error }), true);
             else if (due && layout().byId.has(id)) announce(describeRegion(id));
           }),
         );
@@ -992,7 +1004,7 @@ function speakChanges() {
         // moved on before it was: the region now selected is what matters (an error still speaks)
         resultDue = null;
         if (n === 1) announce(describeRegion(state.selection[0]));
-        else if (n > 1) announce(`${n} regions selected`);
+        else if (n > 1) announce(t("app.regionsSelected", { count: n }));
       },
       { defer: true },
     ),
@@ -1004,7 +1016,7 @@ export function App() {
   speakChanges();
   createEffect(on(() => [state.path, state.origin, layout(), state.doc.page] as const, loadAssets));
   createEffect(() => {
-    void setWindowTitle(`${fileName(state.path)}${state.dirty ? " — Edited" : ""}`);
+    void setWindowTitle(`${fileName(state.path)}${state.dirty ? ` — ${t("app.edited")}` : ""}`);
   });
 
   onMount(async () => {
@@ -1076,6 +1088,8 @@ export function App() {
     await syncRecent(lastBook ? [lastBook, ...recentNotebooks().filter((p) => p !== lastBook)] : recentNotebooks());
     // the page may already have run a menu shortcut (desktopShortcuts): once per key press
     await onMenu((id) => runOnce(id, "menu"));
+    // the native menu and file dialogs in the interface's language, now and when it changes
+    if (isTauri) createRoot(() => createEffect(() => void api.setMenuLabels(nativeLabels()).catch(() => {})));
     await guardClose(() => state.dirty && !nb.current, api.clearRecovery, flushSave);
     installAutosave();
     if (isTauri) window.addEventListener("keydown", desktopShortcuts, { capture: true });
@@ -1155,8 +1169,8 @@ export function App() {
               <button
                 class="icon-btn file-menu-btn"
                 onClick={openFileMenu}
-                title="File, export and settings"
-                aria-label="Menu"
+                title={t("toolbar.fileMenuTitle")}
+                aria-label={t("toolbar.menu")}
                 aria-haspopup="menu"
               >
                 <Icon name="menu" />
@@ -1169,7 +1183,7 @@ export function App() {
                   <>
                     {fileName(state.path)}
                     <Show when={state.dirty}>
-                      <span class="edited"> — Edited</span>
+                      <span class="edited"> — {t("app.edited")}</span>
                     </Show>
                   </>
                 }
@@ -1178,29 +1192,39 @@ export function App() {
               </Show>
             </h1>
           </div>
-          <div class="tools" role="toolbar" aria-label="Insert" onKeyDown={(e) => toolbarKeys(e, focusCanvas)}>
+          <div
+            class="tools"
+            role="toolbar"
+            aria-label={t("toolbar.insertGroup")}
+            onKeyDown={(e) => toolbarKeys(e, focusCanvas)}
+          >
             <button
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => runCommand("insert_math")}
-              title="Math (⇧⌘M)"
-              aria-label="Math"
+              title={`${t("toolbar.math")} (⇧⌘M)`}
+              aria-label={t("toolbar.math")}
             >
               <Icon name="math" class="glyph" />
-              <span class="tool-label">Math</span>
+              <span class="tool-label">{t("toolbar.math")}</span>
             </button>
             {/* as ⇧⌘T: keeps the math being typed open, so the line becomes text (#152) */}
             <button
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => runCommand("insert_text")}
-              title="Text (⇧⌘T)"
-              aria-label="Text"
+              title={`${t("toolbar.text")} (⇧⌘T)`}
+              aria-label={t("toolbar.text")}
             >
               <Icon name="text" class="glyph" />
-              <span class="tool-label">Text</span>
+              <span class="tool-label">{t("toolbar.text")}</span>
             </button>
-            <button onClick={(e) => openInsertMenu(e)} title="Insert" aria-label="Insert" aria-haspopup="menu">
+            <button
+              onClick={(e) => openInsertMenu(e)}
+              title={t("toolbar.insert")}
+              aria-label={t("toolbar.insert")}
+              aria-haspopup="menu"
+            >
               <Icon name="plus" class="glyph" />
-              <span class="tool-label">Insert</span>
+              <span class="tool-label">{t("toolbar.insert")}</span>
               <Chevron />
             </button>
           </div>
@@ -1208,12 +1232,17 @@ export function App() {
             class="status"
             data-tauri-drag-region
             role="toolbar"
-            aria-label="Document"
+            aria-label={t("status.document")}
             onKeyDown={(e) => toolbarKeys(e, focusCanvas)}
           >
             <Show when={(state.report?.errorCount ?? 0) > 0}>
-              <button class="errors" onClick={openErrorsMenu} title="Errors (⌘' for the next)" aria-haspopup="menu">
-                {state.report!.errorCount} {state.report!.errorCount === 1 ? "error" : "errors"}
+              <button
+                class="errors"
+                onClick={openErrorsMenu}
+                title={t("status.errorsTitle", { keys: "⌘'" })}
+                aria-haspopup="menu"
+              >
+                {t("status.errors", { count: state.report!.errorCount })}
               </button>
             </Show>
             <Show when={checks().length}>
@@ -1221,23 +1250,23 @@ export function App() {
                 class="checks-pill"
                 classList={{ failing: failing().length > 0 }}
                 onClick={openChecksMenu}
-                title="List the checks"
+                title={t("status.checksTitle")}
                 aria-haspopup="menu"
               >
                 {failing().length
-                  ? `✗ ${failing().length} of ${checks().length} failing`
-                  : `✓ ${checks().length} ${checks().length === 1 ? "check" : "checks"}`}
+                  ? `✗ ${t("status.failing", { failing: failing().length, total: checks().length })}`
+                  : `✓ ${t("status.checks", { count: checks().length })}`}
               </button>
             </Show>
-            <button class="share-btn" onClick={() => runCommand("share_link")} title="Share a link">
-              Share
+            <button class="share-btn" onClick={() => runCommand("share_link")} title={t("toolbar.shareTitle")}>
+              {t("toolbar.share")}
             </button>
             <button
               class="icon-btn"
               classList={{ on: state.inspector }}
               onClick={() => runCommand("toggle_inspector")}
-              title="Inspector (⌥⌘I)"
-              aria-label="Inspector"
+              title={`${t("toolbar.inspector")} (⌥⌘I)`}
+              aria-label={t("toolbar.inspector")}
               aria-pressed={state.inspector}
             >
               <svg
@@ -1256,8 +1285,11 @@ export function App() {
             <button
               class="zoom"
               onClick={(e) => openZoomMenu(e)}
-              title="View and zoom"
-              aria-label={`View and zoom, ${layout().pageView ? "pages" : "canvas"}, ${Math.round(state.view.zoom * 100)}%`}
+              title={t("zoom.title")}
+              aria-label={t("zoom.label", {
+                view: t(layout().pageView ? "zoom.viewPages" : "zoom.viewCanvas"),
+                percent: Math.round(state.view.zoom * 100),
+              })}
               aria-haspopup="menu"
             >
               <span class="zoom-value">{Math.round(state.view.zoom * 100)}%</span>
@@ -1265,7 +1297,12 @@ export function App() {
             </button>
             {/* the Help menu's place, without a menu bar */}
             <Show when={!isTauri}>
-              <button class="icon-btn" onClick={() => runCommand("help")} title="Quire Help" aria-label="Help">
+              <button
+                class="icon-btn"
+                onClick={() => runCommand("help")}
+                title={t("toolbar.file.help")}
+                aria-label={t("toolbar.help")}
+              >
                 <Icon name="help" />
               </button>
             </Show>

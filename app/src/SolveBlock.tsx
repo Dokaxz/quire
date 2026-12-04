@@ -28,6 +28,7 @@ import {
   state,
 } from "./store";
 import type { Region } from "./types";
+import { t } from "./i18n";
 
 export type LineKey = "guesses" | "given" | "find";
 
@@ -282,7 +283,7 @@ function Line(props: { r: Region; at: LineRef; text: string }) {
             class="check-badge solve-check"
             aria-hidden="true"
             classList={{ pass: holds() === true, fail: holds() === false }}
-            title={holds() ? "Holds at the values found" : "Does not hold at the values found"}
+            title={holds() ? t("solve.holds") : t("solve.doesNotHold")}
           >
             {holds() ? "✓" : "✗"}
           </span>
@@ -330,18 +331,23 @@ export function SolveBody(props: { r: Region }) {
   // said once the block is evaluated: the solution, or why there is none
   const status = () => (editing() ? "" : solveWords(r().id));
   return (
-    <div class="solve-block" role="group" aria-label={unknowns() ? `Solve block for ${unknowns()}` : "Solve block"}>
+    <div
+      class="solve-block"
+      role="group"
+      aria-label={unknowns() ? t("solve.blockFor", { unknowns: unknowns() }) : t("solve.block")}
+    >
       <Index each={lines(r(), "guesses")}>
         {(text, index) => <Line r={r()} at={{ key: "guesses", index }} text={text()} />}
       </Index>
-      <AddLine r={r()} key="guesses" label="+ Guess value" />
+      <AddLine r={r()} key="guesses" label={t("solve.addGuess")} />
+      {/* printed: the document's word, as SMath writes it (#11, phase 2); i18n-ignore-next */}
       <div class="solve-given" aria-hidden="true">
         Given
       </div>
       <Index each={lines(r(), "given")}>
         {(text, index) => <Line r={r()} at={{ key: "given", index }} text={text()} />}
       </Index>
-      <AddLine r={r()} key="given" label="+ Constraint" />
+      <AddLine r={r()} key="given" label={t("solve.addConstraint")} />
       <Line r={r()} at={{ key: "find", index: 0 }} text={String(r().find ?? "")} />
       <div class="sr-only" aria-live="polite">
         {status()}

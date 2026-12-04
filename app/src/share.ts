@@ -4,6 +4,7 @@
 // with images travels as a .quirez file instead.
 
 import { pageAssets } from "./pages";
+import { t } from "./i18n";
 import type { Doc, Region } from "./types";
 
 /** Where the web version lives; links made in the desktop app open there. */
@@ -45,7 +46,7 @@ export async function decodeDoc(text: string): Promise<Doc> {
   try {
     json = new TextDecoder().decode(await pipe(fromBase64Url(text), new DecompressionStream("deflate-raw")));
   } catch {
-    throw new Error("the link is incomplete or damaged: ask for it again, or for the .quirez file");
+    throw new Error(t("share.damaged"));
   }
   return JSON.parse(json) as Doc;
 }

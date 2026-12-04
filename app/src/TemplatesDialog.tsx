@@ -7,6 +7,7 @@ import { flash, localized, state } from "./store";
 import { TemplateThumb } from "./TemplateThumb";
 import type { Doc } from "./types";
 import { Icon } from "./icons";
+import { t as tr } from "./i18n";
 
 export const [templates, setTemplates] = createSignal<"new" | "save" | null>(null);
 
@@ -59,12 +60,12 @@ function Dialog(props: Props & { mode: "new" | "save" }) {
         class="settings templates"
         role="dialog"
         aria-modal="true"
-        aria-label={props.mode === "new" ? "New from template" : "Save as template"}
+        aria-label={tr(props.mode === "new" ? "templates.new" : "templates.save")}
         ref={el}
       >
         <header role="none">
-          <h2>{props.mode === "new" ? "New from template" : "Save as template"}</h2>
-          <button class="settings-close" onClick={close} aria-label="Close">
+          <h2>{tr(props.mode === "new" ? "templates.new" : "templates.save")}</h2>
+          <button class="settings-close" onClick={close} aria-label={tr("app.close")}>
             <Icon name="close" />
           </button>
         </header>
@@ -86,7 +87,7 @@ function Chooser(props: Props & { close: () => void }) {
       const { doc, origin } = await api.openTemplate(t.id);
       if (await props.onOpen(doc, origin)) props.close();
     } catch (e) {
-      flash(`Could not open the template: ${(e as Error).message}`);
+      flash(tr("errors.openTemplate", { error: (e as Error).message }));
     } finally {
       setBusy(false);
     }
@@ -107,8 +108,8 @@ function Chooser(props: Props & { close: () => void }) {
             props.onBlank();
           }}
         >
-          <span class="template-name">Blank document</span>
-          <span class="template-desc">Your default settings</span>
+          <span class="template-name">{tr("templates.blank")}</span>
+          <span class="template-desc">{tr("templates.blankDesc")}</span>
         </button>
         <For each={group(true)}>
           {(t) => (
@@ -123,7 +124,7 @@ function Chooser(props: Props & { close: () => void }) {
         </For>
       </div>
       <Show when={!isWeb}>
-        <h3 class="templates-heading">Your templates</h3>
+        <h3 class="templates-heading">{tr("templates.yours")}</h3>
         <Show
           when={group(false).length}
           fallback={
@@ -133,12 +134,12 @@ function Chooser(props: Props & { close: () => void }) {
               fallback={
                 <p class="templates-empty">
                   <button class="link-button" onClick={() => setTemplates("save")}>
-                    Save this document as a template…
+                    {tr("templates.saveThis")}
                   </button>
                 </p>
               }
             >
-              <p class="templates-empty">Save any document with File ▸ Save as Template…</p>
+              <p class="templates-empty">{tr("templates.saveHint")}</p>
             </Show>
           }
         >
@@ -150,13 +151,13 @@ function Chooser(props: Props & { close: () => void }) {
                     <TemplateThumb t={t} width={56} />
                     <span class="template-text">
                       <span class="template-name">{t.name}</span>
-                      <span class="template-desc">{t.description || "Your template"}</span>
+                      <span class="template-desc">{t.description || tr("templates.yourTemplate")}</span>
                     </span>
                   </button>
                   <button
                     class="template-delete"
-                    title="Delete this template"
-                    aria-label={`Delete ${t.name}`}
+                    title={tr("templates.deleteThis")}
+                    aria-label={tr("templates.deleteNamed", { name: t.name })}
                     onClick={() => void remove(t)}
                   >
                     <Icon name="close" size={12} />
@@ -172,15 +173,15 @@ function Chooser(props: Props & { close: () => void }) {
 }
 
 function SaveForm(props: { close: () => void }) {
-  const [name, setName] = createSignal(localized(state.doc.meta?.title) || "My template");
+  const [name, setName] = createSignal(localized(state.doc.meta?.title) || tr("templates.defaultName"));
   const [description, setDescription] = createSignal("");
   const save = async () => {
     try {
       await api.saveTemplate(name(), description(), unwrap(state.doc), state.path ?? state.origin);
-      flash(`Saved template “${name().trim()}”`);
+      flash(tr("templates.saved", { name: name().trim() }));
       props.close();
     } catch (e) {
-      flash(`Could not save the template: ${(e as Error).message}`);
+      flash(tr("errors.saveTemplate", { error: (e as Error).message }));
     }
   };
   return (
@@ -192,24 +193,24 @@ function SaveForm(props: { close: () => void }) {
       }}
     >
       <label class="insp-field">
-        <span class="insp-label">Name</span>
+        <span class="insp-label">{tr("templates.name")}</span>
         <input class="insp-input" value={name()} onInput={(e) => setName(e.currentTarget.value)} autofocus />
       </label>
       <label class="insp-field">
-        <span class="insp-label">Description</span>
+        <span class="insp-label">{tr("templates.description")}</span>
         <input
           class="insp-input"
           value={description()}
-          placeholder="Optional"
+          placeholder={tr("templates.optional")}
           onInput={(e) => setDescription(e.currentTarget.value)}
         />
       </label>
       <div class="templates-actions">
         <button type="button" class="btn" onClick={props.close}>
-          Cancel
+          {tr("app.cancel")}
         </button>
         <button type="submit" class="btn primary" disabled={!name().trim()}>
-          Save Template
+          {tr("templates.saveButton")}
         </button>
       </div>
     </form>

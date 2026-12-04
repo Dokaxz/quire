@@ -22,6 +22,7 @@ import {
 import type { PlotMarkView, PlotView, Region } from "./types";
 import type { Placed } from "./store";
 import { Icon } from "./icons";
+import { t } from "./i18n";
 
 type Style = NonNullable<Series["style"]>;
 
@@ -375,6 +376,7 @@ export function PlotBody(props: { r: Region }) {
     const colours = new Set((s.marks ?? []).filter((m) => m !== null).map((m) => m!.color ?? color(s.i)));
     return colours.size === 1 ? [...colours][0] : color(s.i);
   };
+  // drawn on the plot and printed: the document's words, not the interface's (#11, phase 2)
   const name = (i: number) => series()[i]?.label || series()[i]?.y || `Series ${i + 1}`;
   const isData = (i: number) => !series()[i]?.range;
 
@@ -436,11 +438,15 @@ export function PlotBody(props: { r: Region }) {
     <div class="plot" style={{ width: `${size()[0]}px`, height: `${size()[1] + (animated() ? ANIM_BAR : 0)}px` }}>
       <svg
         role="img"
-        aria-label={`Plot of ${
-          series()
+        aria-label={(() => {
+          const names = series()
             .map((s) => s.label || s.y)
-            .join(", ") || "nothing yet"
-        }${series()[0]?.x ? ` against ${series()[0].x}` : ""}`}
+            .join(", ");
+          const shown = names || t("plot.nothingYet");
+          return series()[0]?.x
+            ? t("plot.ariaAgainst", { series: shown, x: series()[0].x! })
+            : t("plot.aria", { series: shown });
+        })()}
         width={size()[0]}
         height={drawH()}
         viewBox={`0 0 ${size()[0]} ${drawH()}`}
@@ -767,9 +773,9 @@ export function PlotBody(props: { r: Region }) {
         <div class="plot-anim" onPointerDown={(e) => e.stopPropagation()} onDblClick={(e) => e.stopPropagation()}>
           <button
             type="button"
-            aria-label="Play animation"
+            aria-label={t("plot.playAnimation")}
             aria-pressed={playing()}
-            title={playing() ? "Pause" : "Play"}
+            title={playing() ? t("plot.pause") : t("plot.play")}
             onClick={() => {
               // starting from the end (a paused plot on its last frame) begins again at the first
               if (!playing() && shownFrame() === frames().length - 1) setFrame(0);
@@ -784,8 +790,8 @@ export function PlotBody(props: { r: Region }) {
             max={frames().length - 1}
             step={1}
             value={shownFrame()}
-            aria-label="Animation frame"
-            aria-valuetext={`Frame ${shownFrame() + 1} of ${frames().length}`}
+            aria-label={t("plot.animationFrame")}
+            aria-valuetext={t("plot.frameOf", { n: shownFrame() + 1, total: frames().length })}
             onInput={(e) => {
               setPlaying(false);
               setFrame(Number(e.currentTarget.value));
@@ -795,19 +801,19 @@ export function PlotBody(props: { r: Region }) {
       </Show>
       {/* zoom: shown on hover, never printed */}
       <div class="plot-tools" onPointerDown={(e) => e.stopPropagation()} onDblClick={(e) => e.stopPropagation()}>
-        <button title="Zoom in (⌥ scroll)" aria-label="Zoom in" onClick={() => zoomBy(0.5)}>
+        <button title={t("plot.zoomInTitle")} aria-label={t("plot.zoomIn")} onClick={() => zoomBy(0.5)}>
           <Icon name="plus" size={14} />
         </button>
-        <button title="Zoom out" aria-label="Zoom out" onClick={() => zoomBy(2)}>
+        <button title={t("plot.zoomOut")} aria-label={t("plot.zoomOut")} onClick={() => zoomBy(2)}>
           <Icon name="minus" size={14} />
         </button>
         <Show when={zoomed()}>
           <div class="plot-tools-extra">
-            <button title="Back to the whole plot" aria-label="Back to the whole plot" onClick={() => setZoomed(null)}>
+            <button title={t("plot.wholePlot")} aria-label={t("plot.wholePlot")} onClick={() => setZoomed(null)}>
               <Icon name="expand" size={14} />
             </button>
-            <button title="Keep this view as the axis limits" aria-label="Keep this view" onClick={keepView}>
-              Keep
+            <button title={t("plot.keepTitle")} aria-label={t("plot.keepAria")} onClick={keepView}>
+              {t("plot.keep")}
             </button>
           </div>
         </Show>
@@ -845,7 +851,7 @@ export function PlotBody(props: { r: Region }) {
         }}
       </Show>
       <Show when={!view() && series().length === 0}>
-        <div class="plot-empty">No series yet: add one in the Inspector</div>
+        <div class="plot-empty">{t("plot.empty")}</div>
       </Show>
     </div>
   );
@@ -994,22 +1000,22 @@ export function SeriesEditor(props: { id: string; i: number; title?: boolean }) 
       <Show when={props.title !== false}>
         <div class="insp-subtitle">
           <span class="plot-swatch" style={{ background: colour() }} />
-          Series {props.i + 1}
+          {t("plot.series", { n: props.i + 1 })}
           <button
             class="insp-mini"
-            title="Remove this series"
-            aria-label="Remove this series"
+            title={t("plot.removeThisSeries")}
+            aria-label={t("plot.removeThisSeries")}
             onClick={() => removeSeries(props.id, props.i)}
           >
             ✕
           </button>
         </div>
       </Show>
-      <Field label="Plot" hint="An expression in the variable, like M(x), or a vector of values">
+      <Field label={t("plot.plot")} hint={t("plot.plotHint")}>
         <Text value={s().y} mono placeholder="M(x)" onCommit={(v) => set({ y: v })} />
       </Field>
       <div class="insp-row">
-        <Field label={s().range ? "Variable" : "x values"}>
+        <Field label={s().range ? t("plot.variable") : t("plot.xValues")}>
           <Text
             value={s().x}
             mono
@@ -1017,15 +1023,19 @@ export function SeriesEditor(props: { id: string; i: number; title?: boolean }) 
             onCommit={(v) => set({ x: v || undefined })}
           />
         </Field>
-        <Field label="Range" hint="start..end; empty plots data">
-          <Text value={s().range} mono placeholder="data" onCommit={(v) => set({ range: v || undefined })} />
+        <Field label={t("plot.range")} hint={t("plot.rangeHint")}>
+          <Text value={s().range} mono placeholder={t("plot.data")} onCommit={(v) => set({ range: v || undefined })} />
         </Field>
       </div>
       <div class="insp-row">
-        <Field label="Label">
-          <Text value={s().label} placeholder={s().y || "Series"} onCommit={(v) => set({ label: v || undefined })} />
+        <Field label={t("plot.label")}>
+          <Text
+            value={s().label}
+            placeholder={s().y || t("plot.seriesPlaceholder")}
+            onCommit={(v) => set({ label: v || undefined })}
+          />
         </Field>
-        <Field label="Colour">
+        <Field label={t("plot.colour")}>
           <input
             class="insp-color"
             type="color"
@@ -1034,15 +1044,15 @@ export function SeriesEditor(props: { id: string; i: number; title?: boolean }) 
           />
         </Field>
       </div>
-      <Field label="Draw as">
+      <Field label={t("plot.drawAs")}>
         <Select<string>
           value={`${s().style?.draw ?? (s().range ? "line" : "line+points")}${s().style?.dash ? `:${s().style!.dash}` : ""}`}
           options={[
-            ["line", "Line"],
-            ["line:dashed", "Dashed line"],
-            ["line:dotted", "Dotted line"],
-            ["points", "Points"],
-            ["line+points", "Line and points"],
+            ["line", t("plot.line")],
+            ["line:dashed", t("plot.dashedLine")],
+            ["line:dotted", t("plot.dottedLine")],
+            ["points", t("plot.points")],
+            ["line+points", t("plot.linePoints")],
           ]}
           onChange={(v) => {
             const [draw, dash] = v.split(":") as [Style["draw"], Style["dash"]];
@@ -1066,30 +1076,34 @@ export function AxisEditor(props: { id: string; axis: "x" | "y"; title?: boolean
   return (
     <div class="insp-sub">
       <Show when={props.title !== false}>
-        <div class="insp-subtitle">{props.axis === "x" ? "Horizontal axis" : "Vertical axis"}</div>
+        <div class="insp-subtitle">{props.axis === "x" ? t("plot.horizontalAxis") : t("plot.verticalAxis")}</div>
       </Show>
       <div class="insp-row">
-        <Field label="Title">
-          <Text value={spec()?.label} placeholder="automatic" onCommit={(v) => set({ label: v || undefined })} />
+        <Field label={t("plot.title")}>
+          <Text
+            value={spec()?.label}
+            placeholder={t("plot.automatic")}
+            onCommit={(v) => set({ label: v || undefined })}
+          />
         </Field>
-        <Field label="Unit" hint="e.g. m, kN*m">
+        <Field label={t("plot.unit")} hint={t("plot.unitHint")}>
           <Text
             value={spec()?.unit}
             mono
-            placeholder={unit() || "automatic"}
+            placeholder={unit() || t("plot.automatic")}
             onCommit={(v) => set({ unit: v || undefined })}
           />
         </Field>
       </div>
       <div class="insp-row">
-        <Field label="From">
-          <Num value={spec()?.min} placeholder="auto" step={0.1} onCommit={(v) => set({ min: v })} />
+        <Field label={t("plot.from")}>
+          <Num value={spec()?.min} placeholder={t("plot.auto")} step={0.1} onCommit={(v) => set({ min: v })} />
         </Field>
-        <Field label="To">
-          <Num value={spec()?.max} placeholder="auto" step={0.1} onCommit={(v) => set({ max: v })} />
+        <Field label={t("plot.to")}>
+          <Num value={spec()?.max} placeholder={t("plot.auto")} step={0.1} onCommit={(v) => set({ max: v })} />
         </Field>
       </div>
-      <Check checked={!!spec()?.log} label="Logarithmic scale" onChange={(on) => set({ log: on || undefined })} />
+      <Check checked={!!spec()?.log} label={t("plot.log")} onChange={(on) => set({ log: on || undefined })} />
     </div>
   );
 }
@@ -1101,25 +1115,25 @@ export function OptionsEditor(props: { id: string }) {
     <>
       <Check
         checked={r().grid !== false}
-        label="Grid"
+        label={t("plot.grid")}
         onChange={(on) => updateRegion(props.id, { grid: on ? true : false })}
       />
-      <Field label="Legend" hint="Shown with two or more series">
+      <Field label={t("plot.legend")} hint={t("plot.legendHint")}>
         <Select<string>
           value={(r().legend as string | undefined) ?? "top-left"}
           options={[
-            ["top-left", "Top left"],
-            ["top-right", "Top right"],
-            ["bottom-left", "Bottom left"],
-            ["bottom-right", "Bottom right"],
-            ["none", "None"],
+            ["top-left", t("plot.topLeft")],
+            ["top-right", t("plot.topRight")],
+            ["bottom-left", t("plot.bottomLeft")],
+            ["bottom-right", t("plot.bottomRight")],
+            ["none", t("plot.none")],
           ]}
           onChange={(v) => updateRegion(props.id, { legend: v === "top-left" ? undefined : v })}
         />
       </Field>
       <Check
         checked={!!r().extrema}
-        label="Mark maximum and minimum"
+        label={t("plot.extrema")}
         onChange={(on) => updateRegion(props.id, { extrema: on || undefined })}
       />
     </>
@@ -1132,7 +1146,7 @@ export function PlotFields(props: { r: Region }) {
     <>
       <Index each={seriesOf(props.r)}>{(_, i) => <SeriesEditor id={props.r.id} i={i} />}</Index>
       <button class="btn insp-add" onClick={() => addSeries(props.r.id)}>
-        Add Series
+        {t("plot.addSeries")}
       </button>
       <AxisEditor id={props.r.id} axis="x" />
       <AxisEditor id={props.r.id} axis="y" />
@@ -1146,13 +1160,13 @@ export function PlotFields(props: { r: Region }) {
 // ---------------------------------------------------------------------------
 
 export function editAxis(e: MouseEvent, id: string, axis: "x" | "y") {
-  openPopover(e, axis === "x" ? "Horizontal axis" : "Vertical axis", () => (
+  openPopover(e, axis === "x" ? t("plot.horizontalAxis") : t("plot.verticalAxis"), () => (
     <AxisEditor id={id} axis={axis} title={false} />
   ));
 }
 
 export function editSeries(e: MouseEvent, id: string, i: number) {
-  const name = () => seriesOf(regionOf(id) ?? ({} as Region))[i]?.label || `Series ${i + 1}`;
+  const name = () => seriesOf(regionOf(id) ?? ({} as Region))[i]?.label || t("plot.series", { n: i + 1 });
   openPopover(e, name(), () => (
     <>
       <SeriesEditor id={id} i={i} title={false} />
@@ -1163,7 +1177,7 @@ export function editSeries(e: MouseEvent, id: string, i: number) {
           closePopover();
         }}
       >
-        Remove Series
+        {t("plot.removeSeries")}
       </button>
     </>
   ));
@@ -1171,7 +1185,7 @@ export function editSeries(e: MouseEvent, id: string, i: number) {
 
 /** The whole plot: its series (each opens on a click), a new one, and the options. */
 export function editWholePlot(e: MouseEvent, id: string) {
-  openPopover(e, "Plot", () => (
+  openPopover(e, t("plot.plot"), () => (
     <>
       <Index each={seriesOf(regionOf(id) ?? ({} as Region))}>
         {(s, i) => (
@@ -1180,12 +1194,12 @@ export function editWholePlot(e: MouseEvent, id: string) {
               class="plot-swatch"
               style={{ background: s().style?.color ?? SERIES_COLORS[i % SERIES_COLORS.length] }}
             />
-            {s().label || s().y || `Series ${i + 1}`}
+            {s().label || s().y || t("plot.series", { n: i + 1 })}
           </button>
         )}
       </Index>
       <button class="btn insp-add" onClick={(ev) => editSeries(ev, id, addSeries(id))}>
-        Add Series
+        {t("plot.addSeries")}
       </button>
       <OptionsEditor id={id} />
     </>
@@ -1249,8 +1263,8 @@ export async function copyPlotImage(id: string) {
   })();
   try {
     await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
-    flash("Copied the plot as an image");
+    flash(t("plot.copied"));
   } catch (e) {
-    flash(`Could not copy the plot: ${(e as Error).message}`);
+    flash(t("plot.copyFailed", { error: (e as Error).message }));
   }
 }

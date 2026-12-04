@@ -1,6 +1,7 @@
 // What ⌘K offers and in what order: the commands by area (as the menus group them), the ones
 // used lately first, and the notebook's commands first in a notebook and last outside one.
 // No UI here, so the order can be tested; Palette.tsx draws it.
+import type { Key } from "./i18n";
 import type { IconName } from "./icons";
 
 export type Area = "File" | "Edit" | "Insert" | "View" | "Format" | "Notebook" | "Help";
@@ -8,7 +9,8 @@ export type Group = "Recent" | Area | "Go to" | "Symbols";
 
 export interface Command {
   id: string;
-  label: string;
+  /** Its words in the catalogs, shown in the interface's language. */
+  label: Key;
   /** Its shortcut, shown on the right. */
   keys: string;
   area: Area;
@@ -17,6 +19,8 @@ export interface Command {
 
 export interface Item {
   label: string;
+  /** The label in English too, so English words find a command in any language. */
+  english?: string;
   /** Shortcut or what kind of item this is, shown on the right. */
   hint: string;
   group: Group;
@@ -84,6 +88,13 @@ export function score(label: string, query: string): number | null {
   return i === query.length ? 3 : null;
 }
 
+/** How well an item matches: by its label or its English label, whichever is better. */
+function matchItem(it: Item, query: string): number | null {
+  const a = score(it.label, query);
+  const b = it.english && it.english !== it.label ? score(it.english, query) : null;
+  return a === null ? b : b === null ? a : Math.min(a, b);
+}
+
 export interface Section {
   group: Group;
   items: Item[];
@@ -101,13 +112,13 @@ export function arrange(all: Item[], query: string, recent: string[], inNotebook
   // the few most recent commands that are on offer now
   const offered = new Set(
     recent
-      .filter((id) => all.some((it) => it.command === id && (!q || score(it.label, q) !== null)))
+      .filter((id) => all.some((it) => it.command === id && (!q || matchItem(it, q) !== null)))
       .slice(0, RECENT_SHOWN),
   );
   const groupOf = (it: Item): Group => (it.command && offered.has(it.command) ? "Recent" : it.group);
   const scored = all.flatMap((item, at) => {
     if (!q) return item.group === "Symbols" ? [] : [{ item, s: 0, at }];
-    const s = score(item.label, q);
+    const s = matchItem(item, q);
     return s === null ? [] : [{ item, s, at }];
   });
   const best = new Map<Group, number>();

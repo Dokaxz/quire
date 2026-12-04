@@ -2,7 +2,9 @@
 import { createMemo, createSignal, For, Index, onCleanup, onMount, Show } from "solid-js";
 import { useModal } from "./a11y";
 import { isMac, isWeb } from "./api";
-import { type Area, arrange, type Command, type Item, recentCommands, rememberCommand } from "./commands";
+import { type Area, arrange, type Command, type Group, type Item, recentCommands, rememberCommand } from "./commands";
+import { type Key, render, t } from "./i18n";
+import en from "./i18n/locales/en";
 import { Icon, type IconName } from "./icons";
 import { insertSnippet } from "./insert";
 import { activeView } from "./richtext";
@@ -14,89 +16,103 @@ import { nb, notes, openNote, trail } from "./notebook";
 
 export const [paletteOpen, setPaletteOpen] = createSignal(false);
 
+/** A group's heading: the menus' own words for their areas. */
+const GROUP_WORDS: Record<Group, Key> = {
+  Recent: "palette.groupRecent",
+  File: "native.menu_file",
+  Edit: "native.menu_edit",
+  Insert: "native.menu_insert",
+  View: "native.menu_view",
+  Format: "native.menu_format",
+  Notebook: "palette.groupNotebook",
+  Help: "native.menu_help",
+  "Go to": "palette.groupGoTo",
+  Symbols: "palette.groupSymbols",
+};
+
 const mod = isMac ? "⌘" : "Ctrl+";
 const shift = isMac ? "⇧" : "Shift+";
 const alt = isMac ? "⌥" : "Alt+";
 
-type Row = [id: string, label: string, keys: string, icon: IconName];
+type Row = [id: string, label: Key, keys: string, icon: IconName];
 const area = (a: Area, rows: Row[]): Command[] =>
   rows.map(([id, label, keys, icon]) => ({ id, label, keys, icon, area: a }));
 
 /** Menu commands by area, as the menus have them. Formatting and arranging appear only when they apply. */
 const COMMANDS: Command[] = [
   ...area("File", [
-    ["new_document", "New Document", "", "newDoc"],
-    ["new_from_template", "New from Template…", `${shift}${mod}N`, "template"],
-    ["open", "Open…", `${mod}O`, "folder"],
-    ["save", "Save", `${mod}S`, "save"],
-    ["save_as", "Save As…", `${shift}${mod}S`, "save"],
-    ["save_template", "Save as Template…", "", "template"],
-    ["export_pdf", "Export as PDF…", `${mod}E`, "export"],
-    ["export_docx", "Export as Word…", "", "export"],
-    ["share_link", "Share Link…", "", "link"],
-    ["print", "Print…", `${mod}P`, "print"],
-    ["document_settings", "Document Settings…", `${alt}${mod},`, "doc"],
-    ["page_setup", "Page Setup…", "", "page"],
-    ["edit_header", "Edit Header", "", "header"],
-    ["edit_footer", "Edit Footer", "", "footer"],
-    ["settings", "Settings…", `${mod},`, "settings"],
+    ["new_document", "command.new_document", "", "newDoc"],
+    ["new_from_template", "native.new_from_template", `${shift}${mod}N`, "template"],
+    ["open", "native.open", `${mod}O`, "folder"],
+    ["save", "native.save", `${mod}S`, "save"],
+    ["save_as", "native.save_as", `${shift}${mod}S`, "save"],
+    ["save_template", "native.save_template", "", "template"],
+    ["export_pdf", "native.export_pdf", `${mod}E`, "export"],
+    ["export_docx", "native.export_docx", "", "export"],
+    ["share_link", "native.share_link", "", "link"],
+    ["print", "native.print", `${mod}P`, "print"],
+    ["document_settings", "native.document_settings", `${alt}${mod},`, "doc"],
+    ["page_setup", "native.page_setup", "", "page"],
+    ["edit_header", "native.edit_header", "", "header"],
+    ["edit_footer", "native.edit_footer", "", "footer"],
+    ["settings", "native.settings", `${mod},`, "settings"],
   ]),
   ...area("Edit", [
-    ["undo", "Undo", `${mod}Z`, "undo"],
-    ["redo", "Redo", `${shift}${mod}Z`, "redo"],
-    ["duplicate", "Duplicate", `${mod}D`, "duplicate"],
-    ["select_all", "Select All", `${mod}A`, "selectAll"],
-    ["find", "Find…", `${mod}F`, "find"],
-    ["find_replace", "Find and Replace…", `${alt}${mod}F`, "find"],
+    ["undo", "native.undo", `${mod}Z`, "undo"],
+    ["redo", "native.redo", `${shift}${mod}Z`, "redo"],
+    ["duplicate", "native.duplicate", `${mod}D`, "duplicate"],
+    ["select_all", "native.select_all", `${mod}A`, "selectAll"],
+    ["find", "native.find", `${mod}F`, "find"],
+    ["find_replace", "native.find_replace", `${alt}${mod}F`, "find"],
   ]),
   ...area("Insert", [
-    ["insert_math", "Insert Math", `${shift}${mod}M`, "math"],
-    ["insert_text", "Insert Text Region", `${shift}${mod}T`, "text"],
-    ["insert_image", "Insert Image…", `${shift}${mod}I`, "image"],
-    ["insert_table", "Insert Table", `${alt}${mod}T`, "table"],
-    ["import_csv", "Insert Table from CSV…", "", "table"],
-    ["insert_plot", "Insert Plot", `${alt}${mod}P`, "plot"],
-    ["insert_plot3d", "Insert 3D Plot", "", "plot3d"],
-    ["insert_area", "Insert Area", "", "area"],
-    ["insert_solve", "Insert Solve Block", "", "solve"],
-    ["insert_choice", "Insert Choice", "", "choice"],
-    ["insert_pagebreak", "Insert Page Break", `${mod}↩`, "pageBreak"],
-    ["insert_ref", "Insert Cross-Reference…", `${shift}${mod}R`, "ref"],
-    ["insert_result_field", "Insert Result of a Variable…", "", "variable"],
-    ["insert_toc", "Insert Table of Contents", "", "list"],
-    ["insert_figures", "Insert List of Figures", "", "list"],
-    ["insert_tables", "Insert List of Tables", "", "list"],
-    ["insert_checks", "Insert Summary of Checks", "", "check"],
+    ["insert_math", "command.insert_math", `${shift}${mod}M`, "math"],
+    ["insert_text", "command.insert_text", `${shift}${mod}T`, "text"],
+    ["insert_image", "command.insert_image", `${shift}${mod}I`, "image"],
+    ["insert_table", "command.insert_table", `${alt}${mod}T`, "table"],
+    ["import_csv", "command.import_csv", "", "table"],
+    ["insert_plot", "command.insert_plot", `${alt}${mod}P`, "plot"],
+    ["insert_plot3d", "command.insert_plot3d", "", "plot3d"],
+    ["insert_area", "command.insert_area", "", "area"],
+    ["insert_solve", "command.insert_solve", "", "solve"],
+    ["insert_choice", "command.insert_choice", "", "choice"],
+    ["insert_pagebreak", "command.insert_pagebreak", `${mod}↩`, "pageBreak"],
+    ["insert_ref", "command.insert_ref", `${shift}${mod}R`, "ref"],
+    ["insert_result_field", "command.insert_result_field", "", "variable"],
+    ["insert_toc", "command.insert_toc", "", "list"],
+    ["insert_figures", "command.insert_figures", "", "list"],
+    ["insert_tables", "command.insert_tables", "", "list"],
+    ["insert_checks", "command.insert_checks", "", "check"],
   ]),
   ...area("View", [
-    ["page_view", "Toggle Page View", `${shift}${mod}P`, "page"],
-    ["toggle_page_guides", "Show or Hide Page Guides", "", "guides"],
-    ["toggle_inspector", "Show Inspector", `${alt}${mod}I`, "inspector"],
-    ["region_properties", "Region Properties", "", "inspector"],
-    ["zoom_in", "Zoom In", `${mod}=`, "zoomIn"],
-    ["zoom_out", "Zoom Out", `${mod}-`, "zoomOut"],
-    ["zoom_reset", "Actual Size", `${mod}0`, "find"],
-    ["zoom_fit_width", "Zoom to Width", "", "fitWidth"],
-    ["zoom_fit_page", "Zoom to Page", "", "fitPage"],
-    ["next_error", "Next Error", `${mod}'`, "error"],
+    ["page_view", "command.page_view", `${shift}${mod}P`, "page"],
+    ["toggle_page_guides", "command.toggle_page_guides", "", "guides"],
+    ["toggle_inspector", "native.toggle_inspector", `${alt}${mod}I`, "inspector"],
+    ["region_properties", "command.region_properties", "", "inspector"],
+    ["zoom_in", "native.zoom_in", `${mod}=`, "zoomIn"],
+    ["zoom_out", "native.zoom_out", `${mod}-`, "zoomOut"],
+    ["zoom_reset", "native.zoom_reset", `${mod}0`, "find"],
+    ["zoom_fit_width", "native.zoom_fit_width", "", "fitWidth"],
+    ["zoom_fit_page", "native.zoom_fit_page", "", "fitPage"],
+    ["next_error", "native.next_error", `${mod}'`, "error"],
   ]),
   ...area("Notebook", [
-    ["new_section", "New Section", `${alt}${mod}N`, "newFolder"],
-    ["new_notebook", "New Notebook…", "", "notebook"],
-    ["open_notebook", "Open Notebook…", `${shift}${mod}O`, "notebook"],
-    ["search_notebook", "Search Notebook…", `${shift}${mod}F`, "find"],
-    ["toggle_sidebar", "Show or Hide Sidebar", `${mod}\\`, "sidebar"],
+    ["new_section", "native.new_section", `${alt}${mod}N`, "newFolder"],
+    ["new_notebook", "native.new_notebook", "", "notebook"],
+    ["open_notebook", "native.open_notebook", `${shift}${mod}O`, "notebook"],
+    ["search_notebook", "native.search_notebook", `${shift}${mod}F`, "find"],
+    ["toggle_sidebar", "command.toggle_sidebar", `${mod}\\`, "sidebar"],
   ]),
   ...area("Help", [
-    ["help", "Quire Help", isMac ? "⌘?" : "F1", "help"],
-    ["welcome", "Welcome Screen", "", "home"],
-    ["check_updates", "Check for Updates…", "", "update"],
+    ["help", "native.help", isMac ? "⌘?" : "F1", "help"],
+    ["welcome", "command.welcome", "", "home"],
+    ["check_updates", "native.check_updates", "", "update"],
   ]),
 ];
 
 /** ⌘N: a new note in a notebook, else a new document (where New Document is then the same). */
-const NEW_NOTE: Command = { id: "new", label: "New Note", keys: `${mod}N`, area: "Notebook", icon: "note" };
-const NEW_DOC: Command = { id: "new", label: "New Document", keys: `${mod}N`, area: "File", icon: "newDoc" };
+const [NEW_NOTE] = area("Notebook", [["new", "native.new", `${mod}N`, "note"]]);
+const [NEW_DOC] = area("File", [["new", "command.new_document", `${mod}N`, "newDoc"]]);
 
 /** Commands that need files on disk: notebooks and templates of your own. */
 const WEB_HIDDEN = new Set([
@@ -109,34 +125,36 @@ const WEB_HIDDEN = new Set([
 ]);
 
 const TEXT_COMMANDS: Command[] = area("Format", [
-  ["fmt_bold", "Bold", `${mod}B`, "format"],
-  ["fmt_italic", "Italic", `${mod}I`, "format"],
-  ["fmt_underline", "Underline", `${mod}U`, "format"],
-  ["fmt_strike", "Strikethrough", "", "format"],
-  ["fmt_bullets", "Bulleted List", "", "list"],
-  ["fmt_numbers", "Numbered List", "", "list"],
-  ["fmt_align_left", "Align Text Left", "", "align"],
-  ["fmt_align_center", "Center Text", "", "align"],
-  ["fmt_align_right", "Align Text Right", "", "align"],
-  ["fmt_align_justify", "Justify Text", "", "align"],
+  ["fmt_bold", "native.fmt_bold", `${mod}B`, "format"],
+  ["fmt_italic", "native.fmt_italic", `${mod}I`, "format"],
+  ["fmt_underline", "native.fmt_underline", `${mod}U`, "format"],
+  ["fmt_strike", "native.fmt_strike", "", "format"],
+  ["fmt_bullets", "native.fmt_bullets", "", "list"],
+  ["fmt_numbers", "native.fmt_numbers", "", "list"],
+  ["fmt_align_left", "command.fmt_align_left", "", "align"],
+  ["fmt_align_center", "command.fmt_align_center", "", "align"],
+  ["fmt_align_right", "command.fmt_align_right", "", "align"],
+  ["fmt_align_justify", "command.fmt_align_justify", "", "align"],
 ]);
 
 /** Format ▸ Result Display (#188): the selected formulas' display, and the next one round. */
 const DISPLAY_COMMANDS: Command[] = area("Format", [
-  ...RESULT_DISPLAYS.map((c): Row => [c.command, `Result Display: ${c.label}`, "", "math"]),
-  [NEXT_DISPLAY, "Next Result Display", `${alt}${mod}R`, "math"],
+  ...RESULT_DISPLAYS.map((c): Row => [c.command, `native.${c.command}` as Key, "", "math"]),
+  [NEXT_DISPLAY, "native.display_next", `${alt}${mod}R`, "math"],
 ]);
 
 const ARRANGE_COMMANDS: Command[] = area("Format", [
-  ["arrange_left", "Align Left Edges", "", "arrange"],
-  ["arrange_hcenter", "Align Centres", "", "arrange"],
-  ["arrange_right", "Align Right Edges", "", "arrange"],
-  ["arrange_top", "Align Tops", "", "arrange"],
-  ["arrange_vcenter", "Align Middles", "", "arrange"],
-  ["arrange_bottom", "Align Bottoms", "", "arrange"],
-  ["distribute_x", "Distribute Horizontally", "", "arrange"],
-  ["distribute_y", "Distribute Vertically", "", "arrange"],
+  ["arrange_left", "native.arrange_left", "", "arrange"],
+  ["arrange_hcenter", "native.arrange_hcenter", "", "arrange"],
+  ["arrange_right", "native.arrange_right", "", "arrange"],
+  ["arrange_top", "native.arrange_top", "", "arrange"],
+  ["arrange_vcenter", "native.arrange_vcenter", "", "arrange"],
+  ["arrange_bottom", "native.arrange_bottom", "", "arrange"],
+  ["distribute_x", "native.distribute_x", "", "arrange"],
+  ["distribute_y", "native.distribute_y", "", "arrange"],
 ]);
+
+const DISPLAY_IDS = new Set(RESULT_DISPLAYS.map((c) => c.command));
 
 const SNIPPETS = [...SYMBOLS, ...STRUCTURES].flatMap((c) =>
   c.items.filter((x) => !x.textOnly).map((x) => ({ x, category: c.title })),
@@ -152,7 +170,11 @@ function items(runCommand: (id: string) => void): Item[] {
     ...(state.selection.length > 1 ? ARRANGE_COMMANDS : []),
   ];
   const out: Item[] = cmds.map((c) => ({
-    label: c.label,
+    // the five displays read "Result Display: Hide Result"; the menu has them in a submenu
+    label: DISPLAY_IDS.has(c.id) ? t("palette.resultDisplay", { display: t(c.label) }) : t(c.label),
+    english: DISPLAY_IDS.has(c.id)
+      ? render(en.messages["palette.resultDisplay"], { display: render(en.messages[c.label], undefined, "en") }, "en")
+      : render(en.messages[c.label], undefined, "en"),
     hint: c.keys,
     group: c.area,
     icon: c.icon,
@@ -169,7 +191,7 @@ function items(runCommand: (id: string) => void): Item[] {
       .join(" › ");
     out.push({
       label: where ? `${n.name} — ${where}` : n.name,
-      hint: "note",
+      hint: t("palette.hintNote"),
       group: "Go to",
       icon: "note",
       run: () => void openNote(n.rel),
@@ -182,7 +204,13 @@ function items(runCommand: (id: string) => void): Item[] {
     if (!name || seen.has(name) || p.hidden) continue;
     seen.add(name);
     const id = p.region.id;
-    out.push({ label: name, hint: "definition", group: "Go to", icon: "variable", run: () => revealRegion(id) });
+    out.push({
+      label: name,
+      hint: t("palette.hintDefinition"),
+      group: "Go to",
+      icon: "variable",
+      run: () => revealRegion(id),
+    });
   }
   for (const { x, category } of SNIPPETS) {
     const shown = x.label ?? x.insert.replace(/\?/g, "□");
@@ -254,19 +282,19 @@ function Dialog(props: { runCommand: (id: string) => void }) {
 
   return (
     <div class="modal-backdrop palette-backdrop" onPointerDown={(e) => e.target === e.currentTarget && close()}>
-      <div class="palette" role="dialog" aria-modal="true" aria-label="Command palette" ref={el}>
+      <div class="palette" role="dialog" aria-modal="true" aria-label={t("palette.title")} ref={el}>
         <div class="palette-search">
           <Icon name="find" class="palette-search-icon" />
           <input
             ref={input}
             class="palette-input"
             role="combobox"
-            aria-label="Command, variable or symbol"
+            aria-label={t("palette.input")}
             aria-expanded="true"
             aria-controls="palette-list"
             aria-autocomplete="list"
             aria-activedescendant={rows().length ? `palette-item-${active()}` : undefined}
-            placeholder="Search commands, variables and symbols"
+            placeholder={t("palette.placeholder")}
             value={query()}
             spellcheck={false}
             autocomplete="off"
@@ -278,14 +306,14 @@ function Dialog(props: { runCommand: (id: string) => void }) {
             onKeyDown={onKey}
           />
         </div>
-        <div class="palette-list" ref={list} role="listbox" id="palette-list" aria-label="Results">
-          <Show when={rows().length} fallback={<div class="palette-empty">Nothing matches</div>}>
+        <div class="palette-list" ref={list} role="listbox" id="palette-list" aria-label={t("palette.results")}>
+          <Show when={rows().length} fallback={<div class="palette-empty">{t("palette.empty")}</div>}>
             <For each={sections()}>
               {(section, k) => (
                 // a group a screen reader names as it moves into it
-                <div class="palette-section" role="group" aria-label={section.group}>
+                <div class="palette-section" role="group" aria-label={t(GROUP_WORDS[section.group])}>
                   <div class="palette-group" aria-hidden="true">
-                    {section.group}
+                    {t(GROUP_WORDS[section.group])}
                   </div>
                   <Index each={section.items}>
                     {(item, j) => {

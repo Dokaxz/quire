@@ -2,7 +2,7 @@
 // after `=`, and the meanings of a name in math (Ctrl+Space, or by itself after two letters).
 import { createEffect, createSignal, For, type JSX, onCleanup, Show } from "solid-js";
 import { announce } from "./a11y";
-import { KIND_WORD } from "./names";
+import { type Key, t } from "./i18n";
 import { isTemplate, type Sym } from "./symbols";
 import type { Completion } from "./types";
 
@@ -70,13 +70,22 @@ export function hideCompletions() {
   setPopup(null);
 }
 
+const KIND_WORD: Record<Completion["kind"], Key> = {
+  variable: "math.kindVariable",
+  function: "math.kindFunction",
+  unit: "math.kindUnit",
+  constant: "math.kindConstant",
+};
+/** What a name is, said after it ("G, constant, …"), in the interface's language. */
+export const kindWord = (kind: Completion["kind"]) => t(KIND_WORD[kind]);
+
 const spoken = (item: Item) =>
   item.speak ?? `${item.label ?? item.insert}, ${item.note ?? item.name}${item.detail ? `, ${item.detail}` : ""}`;
 
 /** Say the row a list starts on, when it was asked for (the list itself never takes focus). */
 export function announceFirst() {
   const p = popup();
-  if (p) announce(`${spoken(p.items[0])}, 1 of ${p.items.length}`);
+  if (p) announce(t("math.firstOf", { item: spoken(p.items[0]), total: p.items.length }));
 }
 
 /** Arrow keys, Enter/Tab and Escape while the list is open. Returns true when handled. */
@@ -183,7 +192,7 @@ function Row(props: { item: Item; i: number; p: Popup }) {
               <span class="completion-detail">{props.item.detail}</span>
             </Show>
             <Show when={props.item.textOnly}>
-              <span class="completion-note">text</span>
+              <span class="completion-note">{t("math.textOnly")}</span>
             </Show>
           </>
         }
@@ -196,7 +205,7 @@ function Row(props: { item: Item; i: number; p: Popup }) {
             <span class="completion-glyph name-glyph" innerHTML={props.item.html} />
             <span class="completion-preview">{props.item.note}</span>
             {/* the glyph's meaning, for screen readers browsing the list */}
-            <span class="sr-only">, {KIND_WORD[kind()]}</span>
+            <span class="sr-only">, {kindWord(kind())}</span>
           </>
         )}
       </Show>
@@ -239,7 +248,9 @@ export function CompletionPopup() {
           class="completion"
           classList={{ units: p().list === "units", names: p().list === "names" }}
           role="listbox"
-          aria-label={{ symbols: "Completions", units: "Show in", names: "Names" }[p().list]}
+          aria-label={t(
+            ({ symbols: "math.completions", units: "math.showIn", names: "math.names" } as const)[p().list],
+          )}
           style={(() => {
             const at = placeList(p(), size(), { width: window.innerWidth, height: window.innerHeight });
             return { left: `${at.left}px`, top: `${at.top}px` };
@@ -248,7 +259,7 @@ export function CompletionPopup() {
         >
           <Show when={p().list === "units"}>
             <div class="completion-head" aria-hidden="true">
-              Show in
+              {t("math.showIn")}
             </div>
           </Show>
           <For each={p().items}>{(item, i) => <Row item={item} i={i()} p={p()} />}</For>

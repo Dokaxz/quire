@@ -42,6 +42,8 @@ export interface Prefs {
   paper: string;
   view: "pages" | "canvas";
   lang: string;
+  /** The interface's language (i18n/index.ts): "system", or a catalog's tag such as "pt-BR". */
+  uiLang: string;
 }
 
 const DEFAULTS: Prefs = {
@@ -63,6 +65,7 @@ const DEFAULTS: Prefs = {
   paper: "A4",
   view: "pages",
   lang: "",
+  uiLang: "system",
 };
 
 const KEY = "quire.prefs";

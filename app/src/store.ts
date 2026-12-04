@@ -4,6 +4,7 @@ import { createEffect, createMemo, createRoot, createSignal } from "solid-js";
 import { createStore, produce, reconcile, unwrap } from "solid-js/store";
 import { pageGeom, type PageGeom, SHEET_GAP } from "./pages";
 import type { Doc, Localized, Region, Report, RegionView } from "./types";
+import { t } from "./i18n";
 
 /** SMath's grid: imported coordinates are multiples of 9 px. */
 export const GRID = 9;
@@ -43,7 +44,7 @@ interface State {
   hfEditing: { band: "header" | "footer"; page: number } | null;
 }
 
-const emptyDoc = (): Doc => ({ format: "quire/1", meta: { title: "Untitled" }, regions: [] });
+const emptyDoc = (): Doc => ({ format: "quire/1", meta: {}, regions: [] }); // no title: the window shows "Untitled" in the reader's language
 
 export const [state, setState] = createStore<State>({
   doc: emptyDoc(),
@@ -1535,11 +1536,7 @@ export function showReport(report: Report) {
   // the first report of a document just opened: say once what this version couldn't read
   if (!state.report && report.warnings?.length) {
     const n = report.warnings.length;
-    flash(
-      n === 1
-        ? report.warnings[0]
-        : `${n} parts of this document aren't understood by this version of Quire; they are kept as they are`,
-    );
+    flash(n === 1 ? report.warnings[0] : t("page.notUnderstood", { count: n }));
   }
   latest = report;
   const editing = state.editing;
@@ -1937,6 +1934,7 @@ export type ContentsKind = "headings" | "figures" | "tables" | "checks";
 export function insertContents(of: ContentsKind) {
   commitEditing();
   const [x, y] = state.caret ?? [0, snap(contentBottom() + GRID)];
+  // the title is written into the document: its words, not the interface's (#11, phase 2)
   const title = {
     headings: "Contents",
     figures: "List of Figures",
@@ -1993,7 +1991,7 @@ export function insertArea() {
   const y = state.caret?.[1] ?? snap(contentBottom() + GRID);
   const id = newId();
   mutate((d) => {
-    d.regions.push({ id, kind: "area", at: [0, y], height: 90, title: "Area", regions: [] });
+    d.regions.push({ id, kind: "area", at: [0, y], height: 90, title: "Area", regions: [] }); // i18n-ignore: stored
   });
   regroup([id]);
 }

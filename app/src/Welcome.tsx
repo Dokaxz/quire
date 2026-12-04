@@ -11,6 +11,7 @@ import { openTemplatesFrom } from "./TemplatesDialog";
 import { TemplateThumb } from "./TemplateThumb";
 import { prefs, setPref, type Prefs } from "./settings";
 import { flash } from "./store";
+import { t as tr } from "./i18n";
 import type { Doc } from "./types";
 
 export const [welcomeOpen, setWelcomeOpen] = createSignal(false);
@@ -96,7 +97,7 @@ function Screen(props: Props) {
       const { doc, origin } = await api.openTemplate(t.id);
       if (await props.openTemplate(doc, origin)) close();
     } catch (e) {
-      flash(`Could not open the template: ${(e as Error).message}`);
+      flash(tr("errors.openTemplate", { error: (e as Error).message }));
     }
   };
   // ↑/↓ within a column, ←/→ to the row beside it in the other one
@@ -119,18 +120,18 @@ function Screen(props: Props) {
   };
   return (
     <div class="welcome-backdrop" onPointerDown={(e) => e.target === e.currentTarget && close()}>
-      <div class="welcome" role="dialog" aria-modal="true" aria-label="Welcome to Quire" ref={el}>
+      <div class="welcome" role="dialog" aria-modal="true" aria-label={tr("welcome.title")} ref={el}>
         <div class="welcome-head">
           <img class="welcome-mark" src={logoUrl} alt="" width="40" height="40" draggable={false} />
-          <h2 class="welcome-title">Quire</h2>
+          <h2 class="welcome-title">{"Quire"}</h2>
         </div>
         <div class="welcome-cols" onKeyDown={onArrows}>
           <section>
-            <h3>Start</h3>
+            <h3>{tr("welcome.start")}</h3>
             <button class="welcome-item primary" onClick={close} autofocus>
               {tile("newDoc")}
               <span>
-                <b>Blank document</b>
+                <b>{tr("welcome.blank")}</b>
               </span>
               {key(`${mod}N`)}
             </button>
@@ -138,14 +139,14 @@ function Screen(props: Props) {
               <button class="welcome-item" onClick={() => void run(newNotebookDialog)}>
                 {tile("newFolder")}
                 <span>
-                  <b>New notebook…</b>
+                  <b>{tr("welcome.newNotebook")}</b>
                 </span>
               </button>
             </Show>
             <button class="welcome-item" onClick={() => void run(props.openDialog)}>
               {tile("folder")}
               <span>
-                <b>Open…</b>
+                <b>{tr("welcome.open")}</b>
               </span>
               {key(`${mod}O`)}
             </button>
@@ -153,12 +154,12 @@ function Screen(props: Props) {
               <button class="welcome-item" onClick={() => void run(openNotebookDialog)}>
                 {tile("notebook")}
                 <span>
-                  <b>Open notebook…</b>
+                  <b>{tr("welcome.openNotebook")}</b>
                 </span>
                 {key(`${shift}${mod}O`)}
               </button>
-              <h3>Recent</h3>
-              <Show when={recent.length} fallback={<p class="welcome-empty">No recent documents</p>}>
+              <h3>{tr("welcome.recent")}</h3>
+              <Show when={recent.length} fallback={<p class="welcome-empty">{tr("welcome.noRecent")}</p>}>
                 <For each={recent}>
                   {(path) => (
                     <button class="welcome-item" title={path} onClick={() => void openRecent(path)}>
@@ -174,14 +175,14 @@ function Screen(props: Props) {
             </Show>
           </section>
           <section>
-            <h3>Templates</h3>
-            <For each={shown()} fallback={<p class="welcome-empty">Loading…</p>}>
+            <h3>{tr("welcome.templates")}</h3>
+            <For each={shown()} fallback={<p class="welcome-empty">{tr("welcome.loading")}</p>}>
               {(t) => (
                 <button class="welcome-item template" onClick={() => void openTemplate(t)}>
                   <TemplateThumb t={t} />
                   <span>
                     <b>{t.name}</b>
-                    <small>{t.description || "Your template"}</small>
+                    <small>{t.description || tr("templates.yourTemplate")}</small>
                   </span>
                 </button>
               )}
@@ -197,8 +198,8 @@ function Screen(props: Props) {
               >
                 {tile("template")}
                 <span>
-                  <b>All templates…</b>
-                  <small>{(templates() ?? []).length} to choose from</small>
+                  <b>{tr("welcome.allTemplates")}</b>
+                  <small>{tr("welcome.toChooseFrom", { count: (templates() ?? []).length })}</small>
                 </span>
               </button>
             </Show>
@@ -210,25 +211,25 @@ function Screen(props: Props) {
             fallback={
               <span class="welcome-hint">
                 <a href="https://github.com/guidofraga/quire/releases/latest" target="_blank" rel="noopener">
-                  Get the desktop app
+                  {tr("welcome.getDesktop")}
                 </a>
               </span>
             }
           >
             <label>
-              At launch
+              {tr("welcome.atLaunch")}
               <select
                 value={prefs.onLaunch}
                 onChange={(e) => setPref("onLaunch", e.currentTarget.value as Prefs["onLaunch"])}
               >
-                <option value="welcome">Welcome screen</option>
-                <option value="last">Last document</option>
-                <option value="blank">Blank document</option>
+                <option value="welcome">{tr("welcome.launchWelcome")}</option>
+                <option value="last">{tr("welcome.launchLast")}</option>
+                <option value="blank">{tr("welcome.launchBlank")}</option>
               </select>
             </label>
           </Show>
           <span class="welcome-hint">
-            {mod}K Commands · {isMac ? "⌘?" : "F1"} Help
+            {mod}K {tr("welcome.commands")} · {isMac ? "⌘?" : "F1"} {tr("welcome.help")}
           </span>
         </div>
       </div>

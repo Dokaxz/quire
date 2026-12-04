@@ -5,6 +5,7 @@
 // with the plot.
 import { createEffect, createMemo, createSignal, Index, onCleanup, Show } from "solid-js";
 import { announce } from "./a11y";
+import { t } from "./i18n";
 import { focusCanvas } from "./Canvas";
 import { Field, Select, Text } from "./Inspector";
 import { prettyValue } from "./math";
@@ -429,14 +430,14 @@ export function Plot3DBody(props: { r: Region; selected: boolean }) {
         azimuth: ((c.azimuth + da + 540) % 360) - 180,
         elevation: Math.max(-89, Math.min(89, c.elevation + de)),
       });
-      announce(`Turned to ${v.azimuth}°, tilted ${v.elevation}°`);
+      announce(t("plot3d.turned", { azimuth: v.azimuth, elevation: v.elevation }));
     } else if (e.key === "+" || e.key === "=" || e.key === "-") {
       const factor = e.key === "-" ? 1.25 : 0.8;
       const v = turnTo({ ...c, distance: Math.max(0.75, Math.min(10, Number((c.distance * factor).toFixed(3)))) });
-      announce(`Zoom ${Math.round(zoomOf(v) * 100)}%`);
+      announce(t("plot3d.zoom", { percent: Math.round(zoomOf(v) * 100) }));
     } else if (e.key === "0") {
       updateRegion(r().id, { camera: undefined });
-      announce("Standard view");
+      announce(t("plot3d.standardView"));
     } else if (e.key === "Enter") editPlot3d(r().id);
     else if (e.key === "Escape") focusCanvas();
     else {
@@ -458,10 +459,10 @@ export function Plot3DBody(props: { r: Region; selected: boolean }) {
       <canvas
         ref={canvas}
         role="img"
-        aria-label={`3D plot of ${what() || "nothing yet"}`}
+        aria-label={t("plot3d.aria", { what: what() || t("plot3d.nothingYet") })}
         tabIndex={-1}
         onKeyDown={onKey}
-        onFocus={() => announce("Arrows turn the plot, + and − zoom, Esc returns to the page")}
+        onFocus={() => announce(t("plot3d.keys"))}
         style={{ width: `${size()[0]}px`, height: `${size()[1]}px`, cursor: props.selected ? "grab" : undefined }}
         onPointerDown={onDown}
         // a click on a plot that isn't selected yet only selects it, and the page keeps the
@@ -479,8 +480,8 @@ export function Plot3DBody(props: { r: Region; selected: boolean }) {
       <Show when={props.selected && !state.printing && r().camera !== undefined}>
         <button
           class="plot3d-reset"
-          title="Back to the standard view"
-          aria-label="Back to the standard view"
+          title={t("plot3d.backToStandard")}
+          aria-label={t("plot3d.backToStandard")}
           onPointerDown={(e) => e.stopPropagation()}
           onClick={() => updateRegion(r().id, { camera: undefined })}
         >
@@ -550,9 +551,9 @@ export async function copyPlot3dImage(id: string) {
   });
   try {
     await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
-    flash("Copied the plot as an image");
+    flash(t("plot3d.copied"));
   } catch (e) {
-    flash(`Could not copy the image: ${e instanceof Error ? e.message : e}`);
+    flash(t("plot3d.copyFailed", { error: String(e instanceof Error ? e.message : e) }));
   }
 }
 
@@ -609,23 +610,23 @@ export function Plot3DFields(props: { r: Region }) {
         {(s, i) => (
           <div class="insp-sub plot-series">
             <div class="insp-subtitle">
-              Series {i + 1}
+              {t("plot3d.series", { n: i + 1 })}
               <button
                 class="insp-mini"
-                title="Remove this series"
-                aria-label="Remove this series"
+                title={t("plot3d.removeSeries")}
+                aria-label={t("plot3d.removeSeries")}
                 onClick={() => write(list().filter((_, k) => k !== i))}
               >
                 ✕
               </button>
             </div>
-            <Field label="Kind">
+            <Field label={t("plot3d.kind")}>
               <Select<Kind3>
                 value={kindOf(s())}
                 options={[
-                  ["surface", "Surface z(x, y) or matrix"],
-                  ["curve", "Curve x(t), y(t), z(t)"],
-                  ["parametric", "Parametric surface of u, v"],
+                  ["surface", t("plot3d.kindSurface")],
+                  ["curve", t("plot3d.kindCurve")],
+                  ["parametric", t("plot3d.kindParametric")],
                 ]}
                 onChange={(k) => setKind(i, k)}
               />
@@ -638,7 +639,7 @@ export function Plot3DFields(props: { r: Region }) {
                     {(name, a) => (
                       <Field
                         label={`${name()}(${kindOf(s()) === "curve" ? "t" : "u, v"})`}
-                        hint="Empty ranges plot three vectors of points"
+                        hint={t("plot3d.pointsHint")}
                       >
                         <Text value={s().parametric?.[a]} mono onCommit={(v) => setPart(i, a, v)} />
                       </Field>
@@ -648,36 +649,55 @@ export function Plot3DFields(props: { r: Region }) {
                     when={kindOf(s()) === "curve"}
                     fallback={
                       <div class="insp-row">
-                        <Field label="u range">
+                        <Field label={t("plot3d.uRange")}>
                           <Text value={s().urange} mono placeholder="0..2*π" onCommit={(v) => set(i, { urange: v })} />
                         </Field>
-                        <Field label="v range">
+                        <Field label={t("plot3d.vRange")}>
                           <Text value={s().vrange} mono placeholder="0..π" onCommit={(v) => set(i, { vrange: v })} />
                         </Field>
                       </div>
                     }
                   >
-                    <Field label="t range" hint="start..end; empty plots data">
-                      <Text value={s().range} mono placeholder="data" onCommit={(v) => set(i, { range: v })} />
+                    <Field label={t("plot3d.tRange")} hint={t("plot3d.tRangeHint")}>
+                      <Text
+                        value={s().range}
+                        mono
+                        placeholder={t("plot3d.data")}
+                        onCommit={(v) => set(i, { range: v })}
+                      />
                     </Field>
                   </Show>
                 </>
               }
             >
-              <Field label="z(x, y)" hint="A height in x and y, or a matrix of heights">
+              <Field label="z(x, y)" hint={t("plot3d.surfaceHint")}>
                 <Text value={s().surface} mono placeholder="x^2 - y^2" onCommit={(v) => set(i, { surface: v })} />
               </Field>
               <div class="insp-row">
-                <Field label="x range" hint="start..end; empty plots a matrix">
-                  <Text value={s().xrange} mono placeholder="matrix" onCommit={(v) => set(i, { xrange: v })} />
+                <Field label={t("plot3d.xRange")} hint={t("plot3d.xRangeHint")}>
+                  <Text
+                    value={s().xrange}
+                    mono
+                    placeholder={t("plot3d.matrix")}
+                    onCommit={(v) => set(i, { xrange: v })}
+                  />
                 </Field>
-                <Field label="y range">
-                  <Text value={s().yrange} mono placeholder="matrix" onCommit={(v) => set(i, { yrange: v })} />
+                <Field label={t("plot3d.yRange")}>
+                  <Text
+                    value={s().yrange}
+                    mono
+                    placeholder={t("plot3d.matrix")}
+                    onCommit={(v) => set(i, { yrange: v })}
+                  />
                 </Field>
               </div>
             </Show>
-            <Field label="Label">
-              <Text value={s().label} placeholder="Series" onCommit={(v) => set(i, { label: v })} />
+            <Field label={t("plot3d.label")}>
+              <Text
+                value={s().label}
+                placeholder={t("plot3d.seriesPlaceholder")}
+                onCommit={(v) => set(i, { label: v })}
+              />
             </Field>
             <Show when={view()?.series[i]?.error}>
               <div class="err">{view()!.series[i].error}</div>
@@ -686,16 +706,16 @@ export function Plot3DFields(props: { r: Region }) {
         )}
       </Index>
       <button class="btn insp-add" onClick={() => write([...list(), { surface: "" }])}>
-        Add Series
+        {t("plot3d.addSeries")}
       </button>
       <div class="insp-row">
         <Index each={["x", "y", "z"]}>
           {(a, k) => (
-            <Field label={`${a()} unit`}>
+            <Field label={t("plot3d.axisUnit", { axis: a() })}>
               <Text
                 value={axes()[a()]?.unit}
                 mono
-                placeholder={view()?.units[k] || "auto"}
+                placeholder={view()?.units[k] || t("plot3d.auto")}
                 onCommit={(v) => setUnit(a(), v)}
               />
             </Field>

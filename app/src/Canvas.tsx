@@ -1,4 +1,5 @@
 import { openChoice } from "./Choice";
+import { t } from "./i18n";
 import { createEffect, createMemo, createSignal, For, Index, on, onCleanup, onMount, Show, untrack } from "solid-js";
 import { focusedTextField } from "./fieldKeys";
 import { openRegionMenu, openRegionMenuAt } from "./menu";
@@ -728,7 +729,7 @@ export function Canvas() {
       e.preventDefault();
       const step = GRID * (e.shiftKey ? 5 : 1);
       const size = resizeBy(sel[0], arrows[e.key][0] * step, arrows[e.key][1] * step);
-      if (size) announce(`${size[0]} by ${size[1]}`);
+      if (size) announce(t("canvas.sizeBy", { w: size[0], h: size[1] }));
       return;
     }
     if (arrows[e.key]) {
@@ -817,12 +818,7 @@ export function Canvas() {
       const l = layout();
       if (!l.pageView || state.printing) return;
       const n = l.list.filter((p) => !p.hidden && p.pulled > 0).length;
-      if (n)
-        flash(
-          n === 1
-            ? "1 region past the printable width is shown inside the margins"
-            : `${n} regions past the printable width are shown inside the margins`,
-        );
+      if (n) flash(t("canvas.pulled", { count: n }));
     }, 250);
   }
   onCleanup(() => clearTimeout(pulledTimer));
@@ -839,7 +835,7 @@ export function Canvas() {
         if (!l.pageView || total < 2) return;
         const middle = (viewportSize().h / 2 - state.view.y) / state.view.zoom;
         const k = Math.min(total, Math.max(1, Math.floor(middle / (l.geom.paperH + SHEET_GAP)) + 1));
-        setPageHint(`Page ${k} of ${total}`);
+        setPageHint(t("canvas.pageOf", { n: k, total }));
         clearTimeout(hintTimer);
         hintTimer = setTimeout(() => setPageHint(null), 1200);
       },
@@ -918,7 +914,7 @@ export function Canvas() {
       ref={viewportEl}
       class="viewport"
       role="main"
-      aria-label="Document"
+      aria-label={t("canvas.document")}
       classList={{
         panning: panning(),
         "page-view": layout().pageView,
@@ -972,7 +968,7 @@ export function Canvas() {
                     "--column-right": `${layout().geom.margins.left + layout().geom.contentW}px`,
                   }}
                 >
-                  <span class="page-label">Page {i() + 1}</span>
+                  <span class="page-label">{t("canvas.page", { n: i() + 1 })}</span>
                 </div>
               )}
             </For>
@@ -998,7 +994,7 @@ export function Canvas() {
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={addPage}
               >
-                + New page
+                {t("canvas.newPage")}
               </button>
             </Show>
           </div>
@@ -1023,7 +1019,7 @@ export function Canvas() {
         <textarea
           ref={(el) => (sink = sinkEl = el)}
           class="key-sink"
-          aria-label="Page: type to insert math, or a quote mark for text"
+          aria-label={t("canvas.keySink")}
           autocomplete="off"
           spellcheck={false}
           style={{ left: `${caretScene()?.[0] ?? 0}px`, top: `${caretScene()?.[1] ?? 0}px` }}
@@ -1039,11 +1035,11 @@ export function Canvas() {
       <Show when={lost()}>
         <button
           class="view-pill back-to-doc"
-          aria-label="Back to your document"
+          aria-label={t("canvas.backToDocument")}
           onPointerDown={(e) => e.stopPropagation()}
           onClick={backToDocument}
         >
-          ↖ Back to your document
+          ↖ {t("canvas.backToDocument")}
         </button>
       </Show>
       <Show when={barGeom()}>
@@ -1053,7 +1049,7 @@ export function Canvas() {
               class="hscroll-thumb"
               role="scrollbar"
               aria-orientation="horizontal"
-              aria-label="Scroll the page sideways"
+              aria-label={t("canvas.scrollSideways")}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round((hscroll()!.pos / g().max) * 100)}
