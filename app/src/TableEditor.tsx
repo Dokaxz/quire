@@ -3,7 +3,7 @@
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, untrack } from "solid-js";
 import { api, isTauri } from "./api";
 import { esc, prettyValue } from "./math";
-import { fillOnPage } from "./fields";
+import { cellWithFields, fieldNumbers, fieldSpans, fillOnPage } from "./fields";
 import { decimalComma, parseCsv, tableNameFrom, toCsv, withDecimalComma } from "./csv";
 import { tableFromHtml } from "./clipboard";
 import {
@@ -850,8 +850,13 @@ export function SheetGrid(props: { p: Placed; ghostFrom?: number; rows?: [number
   const align = (i: number, j: number) => cols()[j]?.align ?? (isNumeric(view(i, j)?.result) ? "right" : "left");
 
   const page = () => layout().byId.get(r().id)?.page ?? 0;
+  const fieldsFrom = createMemo(() => fieldNumbers(rowsOf(r())));
   const cellContent = (i: number, j: number) => {
     const v = view(i, j);
+    // result fields (`{= M}`): the variable's last value, as math
+    const typed = raw(i, j);
+    if (typeof typed === "string" && !typed.startsWith("=") && fieldSpans(typed).length)
+      return cellWithFields(typed, r().id, fieldsFrom()[i]?.[j] ?? 0, (s) => esc(fillOnPage(s, page())));
     if (v?.error) return `<span class="cell-err">#ERROR</span>`;
     // compact like a spreadsheet: 4.5 kN/m on one line, units in their colour
     // text can hold the fields of a header, `{page}` or `{date}`, filled in as on its page

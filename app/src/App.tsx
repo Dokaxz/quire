@@ -53,6 +53,7 @@ import { SettingsDialog } from "./SettingsDialog";
 import { HelpDialog, setHelpOpen } from "./HelpDialog";
 import { Palette, setPaletteOpen } from "./Palette";
 import { RefPicker, setRefPickerOpen } from "./RefPicker";
+import { openResultPicker, ResultPicker } from "./ResultPicker";
 import { Chevron, Icon } from "./icons";
 import type { Doc, RegionView } from "./types";
 import { closeMenu, setMenu } from "./menu";
@@ -543,6 +544,8 @@ function openInsertMenu(e: MouseEvent) {
       item("List of Figures", "insert_figures"),
       item("List of Tables", "insert_tables"),
       item("Summary of Checks", "insert_checks"),
+      null,
+      item("Result of a Variable…", "insert_result_field"),
     ],
   });
 }
@@ -664,7 +667,14 @@ function partText(region: string, view: string): string {
         : part === "f"
           ? r?.find
           : undefined;
-  const text = typeof line === "string" ? line : part[0] === "m" ? "math in text" : regionText(region);
+  const text =
+    typeof line === "string"
+      ? line
+      : part[0] === "m"
+        ? "math in text"
+        : part[0] === "v"
+          ? "result field"
+          : regionText(region);
   return text.length > 34 ? `${text.slice(0, 33)}…` : text;
 }
 
@@ -786,6 +796,8 @@ function runCommand(id: string) {
       // a reference goes into text, at the caret
       if (activeView()) return setRefPickerOpen(true);
       return flash("Put the cursor in text first");
+    case "insert_result_field":
+      return openResultPicker();
     case "insert_toc":
       return insertContents("headings");
     case "insert_figures":
@@ -1280,6 +1292,7 @@ export function App() {
       <HelpDialog />
       <Palette runCommand={runCommand} />
       <RefPicker />
+      <ResultPicker />
       <ShareDialog />
       <PagePopover />
       <ChoiceList />

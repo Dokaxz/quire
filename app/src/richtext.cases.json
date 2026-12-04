@@ -230,6 +230,16 @@
     "written": "[text](#ref:fig1)"
   },
   {
+    "djot": "Governing {= M_Ed}, or *{= V_Ed in kN*m}* at x_1",
+    "html": "<div data-djot=\"Governing {= M_Ed}, or *{= V_Ed in kN*m}* at x_1\"><p>Governing {= M_Ed}, or <strong>{= V_Ed in kN*m}</strong> at x_1</p></div>\n",
+    "written": "Governing {= M_Ed}, or *{= V_Ed in kN*m}* at x\\_1"
+  },
+  {
+    "djot": "Moment $`M =` is {=M}; *x*",
+    "html": "<div data-djot=\"Moment $`M =` is {=M}; *x*\"><p>Moment <span class=\"qmath\" data-expr=\"M =\"></span> is {=M}; <strong>x</strong></p></div>\n",
+    "written": "Moment $`M =` is {=M}; *x*"
+  },
+  {
     "djot": "# Loads\n\nSee [the docs](https://example.com) for *q*.\n\n\n| a |\n|---|\n\n* one\n* two\n",
     "html": "<div data-djot=\"# Loads\n\n\"><section id=\"Loads\">\n<h1>Loads</h1>\n</section></div>\n<div data-djot=\"See [the docs](https://example.com) for *q*.\n\n\n\"><p>See <a href=\"https://example.com\">the docs</a> for <strong>q</strong>.</p></div>\n<div data-djot=\"| a |\n|---|\n\n\" data-keep=\"\"><table>\n<tr>\n<th>a</th>\n</tr>\n</table></div>\n<div data-djot=\"* one\n* two\n\"><ul>\n<li>\none\n</li>\n<li>\ntwo\n</li>\n</ul></div>\n",
     "written": "# Loads\n\nSee [the docs](https://example.com) for *q*.\n\n| a |\n|---|\n\n- one\n- two"

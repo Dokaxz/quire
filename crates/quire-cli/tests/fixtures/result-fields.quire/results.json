@@ -1,0 +1,16 @@
+{
+  "format": "quire-results/1",
+  "producer": "hand calculation",
+  "results": {
+    "M": "54 'kN*'m",
+    "V": "36 'kN",
+    "Mf": "72.9 'kN*'m",
+    "eta": "0.49",
+    "head:v0": "72.9 'kN*'m",
+    "head:v1": "72900 'N*'m",
+    "head:v2": "150 'kN*'m",
+    "head:v3": "0.49",
+    "tbl:v0": "72.9 'kN*'m",
+    "tbl:v1": "36 'kN"
+  }
+}
