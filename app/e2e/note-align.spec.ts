@@ -46,5 +46,4 @@ test("notes beside stacked formulas start at the same x; a formula elsewhere kee
   // a formula elsewhere keeps the gap after its own end
   const ff = await box(far.locator(".math-line > .m"));
   expect(Math.abs((await noteX(far)) - (ff.x + ff.width) - 14)).toBeLessThan(1.5);
-  await page.screenshot({ path: "/private/tmp/claude-501/s/742149876637/scratchpad/210/aligned.png" });
 });
