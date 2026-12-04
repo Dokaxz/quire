@@ -109,8 +109,10 @@ test("the Inspector sets the display, and follows the document's default", async
   }
   // the document's default, in Document Settings
   await select.selectOption("document");
-  await page.getByRole("tab", { name: "Document" }).click();
-  const docSelect = page.getByRole("combobox", { name: "Display" });
+  await page.evaluate(() =>
+    (window as unknown as { __quire: { runCommand: (id: string) => void } }).__quire.runCommand("document_settings"),
+  );
+  const docSelect = page.getByRole("dialog", { name: "Document settings" }).getByRole("combobox", { name: "Display" });
   await expect(docSelect).toHaveValue("formula-result");
   await docSelect.selectOption("substituted");
   await expectDrawn(page, "Show All with Values");

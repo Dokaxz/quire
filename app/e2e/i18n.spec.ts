@@ -63,13 +63,14 @@ test("the interface switches to Portuguese and back without a reload", async ({ 
   await page.keyboard.press("Escape");
   await expect(palette).toHaveCount(0);
 
-  // the Inspector's Document tab
-  await page.getByRole("button", { name: "Inspetor", exact: true }).click();
-  const tab = page.getByRole("tab", { name: "Documento", exact: true });
-  await tab.click();
-  await expect(tab).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("heading", { name: "Propriedades", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Resultados", exact: true })).toBeVisible();
+  // the Document settings dialog
+  await page.keyboard.press("Alt+Meta+,");
+  const docDialog = page.getByRole("dialog", { name: "Configurações do documento", exact: true });
+  await expect(docDialog).toBeVisible();
+  await expect(docDialog.getByRole("heading", { name: "Propriedades", exact: true })).toBeVisible();
+  await expect(docDialog.getByRole("heading", { name: "Resultados", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(docDialog).toHaveCount(0);
 
   // and back to English
   await chooseLanguage(page, "Configurações", "en");
@@ -77,8 +78,10 @@ test("the interface switches to Portuguese and back without a reload", async ({ 
   await page.keyboard.press("Escape");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page.getByRole("button", { name: "Insert", exact: true })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Document", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Results", exact: true })).toBeVisible();
+  await page.keyboard.press("Alt+Meta+,");
+  const docEn = page.getByRole("dialog", { name: "Document settings", exact: true });
+  await expect(docEn).toBeVisible();
+  await expect(docEn.getByRole("heading", { name: "Results", exact: true })).toBeVisible();
 });
 
 test("the choice is kept across a reload, and System follows the browser's language", async ({ page }) => {

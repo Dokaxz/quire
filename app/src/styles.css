@@ -2264,34 +2264,6 @@ ms.str {
   color: var(--chrome-ink);
 }
 
-.insp-tabs {
-  display: flex;
-  gap: 2px;
-  margin: 10px 12px 4px;
-  padding: 2px;
-  border-radius: 7px;
-  background: var(--button);
-}
-
-.insp-tabs button {
-  flex: 1;
-  height: 24px;
-  border: 0;
-  border-radius: 5px;
-  background: none;
-  color: var(--muted);
-  font:
-    12px -apple-system,
-    system-ui,
-    sans-serif;
-}
-
-.insp-tabs button.on {
-  background: var(--chrome);
-  color: var(--chrome-ink);
-  box-shadow: 0 0.5px 2px rgba(0, 0, 0, 0.18);
-}
-
 .insp-body {
   flex: 1;
   overflow-y: auto;
@@ -2383,6 +2355,20 @@ ms.str {
   gap: 6px;
   margin: 2px 0 8px;
   font-size: 12.5px;
+}
+
+.insp-setup .insp-link {
+  color: var(--chrome-ink);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.insp-setup {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 12px;
 }
 
 .insp-empty {

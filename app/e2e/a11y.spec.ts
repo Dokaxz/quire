@@ -69,6 +69,7 @@ for (const scheme of ["light", "dark"] as const) {
         ["ControlOrMeta+Shift+?", "Quire Help"],
         // the test browser says it is a Mac, so ⌘K, wherever the tests run (CI is Linux)
         ["Meta+k", "Command palette"],
+        ["Alt+Meta+,", "Document settings"],
       ] as const) {
         await page.keyboard.press(keys);
         await expect(page.getByRole("dialog", { name })).toBeVisible();

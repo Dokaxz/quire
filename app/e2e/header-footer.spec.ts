@@ -184,14 +184,22 @@ test("Edit Footer from ⌘K edits the footer of the page in view", async ({ page
   await expect(band(page, 1, "footer").locator(".hf-left")).toHaveText("Draft");
 });
 
-test("Inspector ▸ Page shows what is typed on the page", async ({ page }) => {
+test("Page setup shows what is typed on the page, and hands over to the header editor", async ({ page }) => {
   await openDoc(page, { header: { left: "{title}" } });
-  await page.keyboard.press("ControlOrMeta+Alt+i");
-  await page.getByRole("tab", { name: "Page" }).click();
-  await expect(page.locator(".inspector").getByLabel("Header left")).toHaveValue("{title}");
-  await dblclickBand(page, 0, "header", 0.9);
+  const setup = page.getByRole("dialog", { name: "Page setup" });
+  await page.evaluate(() =>
+    (window as unknown as { __quire: { runCommand: (id: string) => void } }).__quire.runCommand("page_setup"),
+  );
+  await expect(setup.getByLabel("Header left")).toHaveValue("{title}");
+  await setup.getByRole("button", { name: "Edit header and footer" }).click();
+  await expect(setup).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Header left" })).toBeFocused();
   await page.keyboard.type("Rev A");
-  await expect(page.locator(".inspector").getByLabel("Header right")).toHaveValue("Rev A");
+  await page.keyboard.press("Escape");
+  await page.evaluate(() =>
+    (window as unknown as { __quire: { runCommand: (id: string) => void } }).__quire.runCommand("page_setup"),
+  );
+  await expect(setup.getByLabel("Header left")).toHaveValue(/Rev A/);
 });
 
 for (const scheme of ["light", "dark"] as const)
@@ -334,12 +342,14 @@ test("distance from the edge moves the band's text, apart from the margins", asy
   // centred in the 20 mm margin, as before
   expect(await fromTop()).toBeGreaterThan(25);
 
-  await page.keyboard.press("ControlOrMeta+Alt+i");
-  await page.getByRole("tab", { name: "Page" }).click();
-  await page.locator(".inspector").getByLabel("From top mm").fill("5");
+  await page.evaluate(() =>
+    (window as unknown as { __quire: { runCommand: (id: string) => void } }).__quire.runCommand("page_setup"),
+  );
+  const setup = page.getByRole("dialog", { name: "Page setup" });
+  await setup.getByLabel("From top mm").fill("5");
   await page.keyboard.press("Enter");
   await expect.poll(fromTop).toBeCloseTo((5 * 96) / 25.4, 0);
-  await page.locator(".inspector").getByLabel("From bottom mm").fill("8");
+  await setup.getByLabel("From bottom mm").fill("8");
   await page.keyboard.press("Enter");
   await expect.poll(fromBottom).toBeCloseTo((8 * 96) / 25.4, 0);
   // the content keeps its margins

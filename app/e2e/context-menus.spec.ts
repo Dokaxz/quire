@@ -29,7 +29,7 @@ test.describe("canvas menu", () => {
     await blank(page);
     await page.mouse.click(700, 300, { button: "right" });
     const main = menus(page).first();
-    await expect(main.locator(":scope > .cm-item")).toHaveCount(8); // 7 outside Page View
+    await expect(main.locator(":scope > .cm-item")).toHaveCount(9); // 8 outside Page View
     await expect(insertRow(page)).toHaveAttribute("aria-haspopup", "menu");
     await expect(insertRow(page)).toHaveAttribute("aria-expanded", "false");
     await insertRow(page).hover();
