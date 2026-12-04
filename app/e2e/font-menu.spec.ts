@@ -73,7 +73,7 @@ test("the Font menu sets a word, then the paragraph, in Sans, and Document font 
   await menu.getByRole("menuitemradio", { name: "Sans (Quire Sans)" }).click();
   await expect(menu).toBeHidden();
   await expect(fontButton(page)).toHaveAccessibleName("Font: Sans");
-  expect(await familyOf(page, "beam")).toMatch(SANS);
+  await expect.poll(() => familyOf(page, "beam")).toMatch(SANS);
   const para = page.locator(".rich-editor p").first();
   expect(await para.evaluate((e) => getComputedStyle(e).fontFamily)).toMatch(SERIF);
 
@@ -100,21 +100,20 @@ test("the Font menu sets a word, then the paragraph, in Sans, and Document font 
   await expect(page.locator(".rich-editor")).toHaveCount(0);
   expect(await stored(page)).toBe('{font="Quire Sans"}\nThe [beam]{font="Quire Sans"} carries a load');
   // the region as shown, out of the editor, is the same
-  expect(await familyOf(page, "The beam carries a load")).toMatch(SANS);
+  await expect.poll(() => familyOf(page, "The beam carries a load")).toMatch(SANS);
 
-  // Document font, with a caret, takes the paragraph's off; the word keeps its own
+  // Document font, with a caret, puts the whole paragraph back: its font and the word's
   await region.getByText("carries").click();
   await region.getByText("carries").click();
   await expect(page.locator(".rich-editor")).toBeFocused();
   await fontButton(page).click();
   await menu.getByRole("menuitemradio", { name: "Document font" }).click();
   await expect.poll(() => para.evaluate((e) => getComputedStyle(e).fontFamily)).toMatch(SERIF);
-  // and with everything selected, the word's too
-  await page.keyboard.press("Meta+a");
-  await fontButton(page).click();
-  await menu.getByRole("menuitemradio", { name: "Document font" }).click();
+  await expect(page.locator(".rich-editor p span")).toHaveCount(0);
+  await expect(fontButton(page)).toHaveAccessibleName("Font");
   await page.keyboard.press("Escape");
   await expect(page.locator(".rich-editor")).toHaveCount(0);
   await expect.poll(() => stored(page)).toBe("The beam carries a load");
-  expect(await familyOf(page, "The beam carries a load")).toMatch(SERIF);
+  // shown again once the text is rendered anew
+  await expect.poll(() => familyOf(page, "The beam carries a load")).toMatch(SERIF);
 });

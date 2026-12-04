@@ -590,7 +590,8 @@ function setFont(font: string | null): Command {
       state.doc.nodesBetween(start, end, (node, pos) => {
         if (node.type === N.paragraph || node.type === N.heading) {
           tr.setNodeMarkup(pos, undefined, { ...node.attrs, font });
-          if (whole) tr.removeMark(pos, pos + node.nodeSize, M.font);
+          // the whole box, or back to the document font: the words set apart in it too
+          if (whole || !font) tr.removeMark(pos, pos + node.nodeSize, M.font);
           return false;
         }
         return true;

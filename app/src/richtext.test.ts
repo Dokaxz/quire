@@ -137,13 +137,22 @@ describe("fonts from the format bar", () => {
     expect(toDjot(s.doc)).toBe("The beam carries a load");
   });
 
-  it("sets the paragraph's font with only a caret, and keeps a span inside it", () => {
+  it("sets the paragraph's font with only a caret, keeping a span inside it", () => {
     let s = para();
     s = run(select(s, after(s, "The "), after(s, "beam")), "Times New Roman");
     s = run(select(s, after(s, "carr")), "Quire Sans");
     expect(toDjot(s.doc)).toBe('{font="Quire Sans"}\nThe [beam]{font="Times New Roman"} carries a load');
-    s = run(s, null);
-    expect(toDjot(s.doc)).toBe('The [beam]{font="Times New Roman"} carries a load');
+  });
+
+  it("puts the whole paragraph back in the document font with only a caret, spans and all", () => {
+    let s = EditorState.create({
+      doc: fromHtml(
+        '<p font="Quire Sans">The <span font="Arial">beam</span> carries</p><p>a <span font="Arial">load</span></p>',
+      ),
+    });
+    s = run(select(s, after(s, "carr")), null);
+    // the other paragraph keeps its span
+    expect(toDjot(s.doc)).toBe('The beam carries\n\na [load]{font="Arial"}');
   });
 
   it("sets everything selected as its paragraphs, clearing the spans in them", () => {
