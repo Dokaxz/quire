@@ -3,6 +3,7 @@
 // it isn't edited, and while the text's selection is on it (inlineMath.ts) it holds the formula's
 // editor (MathInPlace.tsx), drawn the same way: the paragraph never moves as the caret goes in and
 // out. The keys at its edges: docs/07-math-editing.md § Inline math in text.
+import { t } from "./i18n";
 import type { Node as PMNode } from "prosemirror-model";
 import { redo as redoCmd, undo as undoCmd } from "prosemirror-history";
 import type { NodeView, EditorView } from "prosemirror-view";
@@ -115,7 +116,7 @@ export class MathInText implements NodeView, FormulaView {
         this.dom.setAttribute("role", "img");
         this.dom.setAttribute(
           "aria-label",
-          reads ? spokenMath(v.input, v.result, v.units, v.constants, v.symbolic) : e || "empty formula",
+          reads ? spokenMath(v.input, v.result, v.units, v.constants, v.symbolic) : e || t("math.emptyFormula"),
         );
       });
       return dispose;

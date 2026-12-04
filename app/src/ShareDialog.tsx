@@ -7,6 +7,7 @@ import { api, isTauri } from "./api";
 import { hasImages, linkFor, WEB_URL } from "./share";
 import { commitEditing, state } from "./store";
 import { Icon } from "./icons";
+import { t } from "./i18n";
 
 export const [shareOpen, setShareOpen] = createSignal(false);
 
@@ -58,38 +59,36 @@ function Dialog() {
 
   return (
     <div class="modal-backdrop" onPointerDown={(e) => e.target === e.currentTarget && close()}>
-      <div class="settings share" role="dialog" aria-modal="true" aria-label="Share link" ref={el}>
+      <div class="settings share" role="dialog" aria-modal="true" aria-label={t("share.title")} ref={el}>
         <header role="none">
-          <h2>Share link</h2>
-          <button class="settings-close" onClick={close} aria-label="Close">
+          <h2>{t("share.title")}</h2>
+          <button class="settings-close" onClick={close} aria-label={t("app.close")}>
             <Icon name="close" />
           </button>
         </header>
         <div class="settings-body share-body">
-          <p>Anyone with the link can open and edit a copy in their browser. Nothing is uploaded.</p>
+          <p>{t("share.intro")}</p>
           <div class="share-row">
             <input
               ref={field}
               class="share-link"
               readOnly
-              value={made() ? link() : "Making the link…"}
-              aria-label="Link to this document"
+              value={made() ? link() : t("share.making")}
+              aria-label={t("share.linkLabel")}
               onFocus={(e) => e.currentTarget.select()}
             />
             <button class="btn primary" disabled={!link()} onClick={copy} autofocus>
-              {copied() ? "Copied" : "Copy link"}
+              {copied() ? t("share.copied") : t("share.copy")}
             </button>
           </div>
           <Show when={made()?.error}>
-            <p class="share-note">Could not make a link: {made()?.error}</p>
+            <p class="share-note">{t("share.failed", { error: made()?.error ?? "" })}</p>
           </Show>
           <Show when={hasImages(doc)}>
-            <p class="share-note">Links leave out images. Send the .quirez file to include them.</p>
+            <p class="share-note">{t("share.noImages")}</p>
           </Show>
           <Show when={(link()?.length ?? 0) > LONG_LINK}>
-            <p class="share-note">
-              Long link ({Math.round((link()?.length ?? 0) / 1000)}k characters): some chat apps cut it short.
-            </p>
+            <p class="share-note">{t("share.long", { k: Math.round((link()?.length ?? 0) / 1000) })}</p>
           </Show>
         </div>
       </div>

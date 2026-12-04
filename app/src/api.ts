@@ -1,6 +1,7 @@
 // Bridge to the Rust backend: Tauri commands in the app, the engine compiled to WebAssembly
 // in the web version, `quire serve` over /api in a browser while developing.
 import { callEngine } from "./engine";
+import { t } from "./i18n";
 import type { DocxOptions } from "./docx";
 import type { PdfInfo } from "./export";
 import type { Completion, Doc, Library, Report, UnitChoice } from "./types";
@@ -118,13 +119,13 @@ export const exportJob = (window as unknown as { __QUIRE_EXPORT__?: { open: stri
 /** Open Notebook…: a folder. */
 export async function pickNotebookFolder(): Promise<string | null> {
   if (isTauri) return api.pick("notebook");
-  return window.prompt("Path to a notebook folder");
+  return window.prompt(t("app.promptNotebook"));
 }
 
 /** New Notebook…: where to make its folder, and its name. */
 export async function pickNewNotebookPath(): Promise<string | null> {
-  if (isTauri) return api.pick("new_notebook", "Notebook");
-  return window.prompt("Path of the new notebook folder");
+  if (isTauri) return api.pick("new_notebook", t("app.notebookName"));
+  return window.prompt(t("app.promptNewNotebook"));
 }
 
 export async function pickPdfPath(suggested: string): Promise<string | null> {
@@ -152,40 +153,55 @@ export const isSmathPath = (p: string) => /\.sm$/i.test(p);
 
 export async function pickOpenPath(): Promise<string | null> {
   if (isTauri) return api.pick("open");
-  return window.prompt("Path to a .quire or .quirez document");
+  return window.prompt(t("app.promptOpen"));
 }
 
 export async function pickSavePath(suggested: string): Promise<string | null> {
   if (isTauri) return api.pick("save", `${suggested}.${DOC_EXT}`);
-  const p = window.prompt("Save as (a path ending in .quire or .quirez)", `${suggested}.${DOC_EXT}`);
+  const p = window.prompt(t("app.promptSaveAs"), `${suggested}.${DOC_EXT}`);
   if (!p) return null;
   return /\.quirez?$/i.test(p) ? p : `${p}.${DOC_EXT}`;
 }
 
 /** After a crash: put back the unsaved work? */
 export async function confirmRestore(name: string): Promise<boolean> {
-  const msg = `Quire closed before your changes to “${name}” were saved. Restore them?`;
+  const msg = t("app.restoreMessage", { name });
   if (isTauri) {
     const { ask } = await import("@tauri-apps/plugin-dialog");
-    return ask(msg, { title: "Restore unsaved changes", kind: "info", okLabel: "Restore", cancelLabel: "Discard" });
+    return ask(msg, {
+      title: t("app.restoreTitle"),
+      kind: "info",
+      okLabel: t("app.restore"),
+      cancelLabel: t("app.discard"),
+    });
   }
   return window.confirm(msg);
 }
 
 export async function confirmDiscard(): Promise<boolean> {
-  const msg = "You have unsaved changes. Discard them?";
+  const msg = t("app.discardMessage");
   if (isTauri) {
     const { ask } = await import("@tauri-apps/plugin-dialog");
-    return ask(msg, { title: "Quire", kind: "warning", okLabel: "Discard", cancelLabel: "Cancel" });
+    return ask(msg, {
+      title: "Quire", // i18n-ignore
+      kind: "warning",
+      okLabel: t("app.discard"),
+      cancelLabel: t("app.cancel"),
+    });
   }
   return window.confirm(msg);
 }
 
 export async function confirmDeleteTemplate(name: string): Promise<boolean> {
-  const msg = `Delete the template “${name}”?`;
+  const msg = t("templates.deleteMessage", { name });
   if (isTauri) {
     const { ask } = await import("@tauri-apps/plugin-dialog");
-    return ask(msg, { title: "Delete template", kind: "warning", okLabel: "Delete", cancelLabel: "Cancel" });
+    return ask(msg, {
+      title: t("templates.deleteTitle"),
+      kind: "warning",
+      okLabel: t("app.delete"),
+      cancelLabel: t("app.cancel"),
+    });
   }
   return window.confirm(msg);
 }

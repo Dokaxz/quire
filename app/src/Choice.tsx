@@ -10,6 +10,7 @@ import { focusCanvas } from "./Canvas";
 import { esc, nameHtml, prettyValue, valueHtml } from "./math";
 import { contentBottom, layout, LINE, snap, state, setState, updateRegion, insertRegion, commitEditing } from "./store";
 import type { ChoiceOptionView, Expr, Region } from "./types";
+import { t } from "./i18n";
 
 /** The choice whose list is open, by region id. */
 const [openId, setOpenId] = createSignal<string | null>(null);
@@ -40,7 +41,7 @@ export function pickChoice(id: string, key: string) {
   const r = layout().byId.get(id)?.region;
   if (!r) return;
   if (r.value !== key) updateRegion(id, { value: key });
-  announce(`${nameOf(r)} is ${key}`);
+  announce(t("choice.picked", { name: nameOf(r), key }));
 }
 
 /** A table's cell as the list shows it: `52 'kg/'m` → `52 kg/m`, a string without its quotes. */
@@ -112,8 +113,8 @@ export function ChoiceBody(props: { r: Region }) {
           aria-haspopup="listbox"
           aria-expanded={open()}
           aria-controls={open() ? `choice-list-${props.r.id}` : undefined}
-          aria-label={`${nameOf(props.r) || "Choice"}: ${picked()?.key ?? "nothing chosen"}`}
-          title="Choose"
+          aria-label={`${nameOf(props.r) || t("choice.choice")}: ${picked()?.key ?? t("choice.nothingChosen")}`}
+          title={t("choice.choose")}
           onPointerDown={(e) => {
             if (e.button !== 0 || e.shiftKey) return;
             // the field is a control, not a handle: it opens the list instead of moving the region
@@ -299,12 +300,14 @@ function ListPanel(props: { id: string }) {
           <input
             ref={input}
             role="combobox"
-            aria-label={`Choose ${name()}`}
+            aria-label={t("choice.chooseName", { name: name() })}
             aria-expanded="true"
             aria-autocomplete="list"
             aria-controls={`choice-list-${props.id}`}
             aria-activedescendant={shown().length ? optionId(shown()[active()]) : undefined}
-            placeholder={options().length > 8 ? `Type to filter ${options().length} options` : "Type to filter"}
+            placeholder={
+              options().length > 8 ? t("choice.filterOptions", { count: options().length }) : t("choice.filter")
+            }
             spellcheck={false}
             autocomplete="off"
             value={query()}
@@ -325,7 +328,7 @@ function ListPanel(props: { id: string }) {
         <div ref={list} class="choice-options" id={`choice-list-${props.id}`} role="listbox" aria-label={name()}>
           <For
             each={shown()}
-            fallback={<div class="choice-none">{options().length ? "No option matches" : "No options"}</div>}
+            fallback={<div class="choice-none">{options().length ? t("choice.noMatch") : t("choice.noOptions")}</div>}
           >
             {(i, k) => {
               const o = () => options()[i];
@@ -373,10 +376,6 @@ export function insertChoice() {
       ? { kind: "choice", at, name: "sel", source: table.name }
       : { kind: "choice", at, name: "d", options: ["10 mm", "12 mm", "16 mm", "20 mm"] },
   );
-  announce(
-    table
-      ? `Choice inserted, its options from ${table.name}. Set its name and source in the Inspector`
-      : "Choice inserted. Set its name and options in the Inspector",
-  );
+  announce(table ? t("choice.insertedFromTable", { table: table.name }) : t("choice.inserted"));
   return id;
 }

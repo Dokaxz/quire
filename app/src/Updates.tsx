@@ -3,6 +3,7 @@
 import { createSignal, Show } from "solid-js";
 import { api, isTauri } from "./api";
 import { flash } from "./store";
+import { t } from "./i18n";
 
 interface Available {
   version: string;
@@ -15,7 +16,7 @@ const [dismissed, setDismissed] = createSignal(false);
 /** Ask GitHub for the latest release; `manual` reports "up to date" and errors too. */
 export async function checkForUpdates(manual = false) {
   if (!isTauri) {
-    if (manual) flash("Updates come with the desktop app");
+    if (manual) flash(t("updates.desktopOnly"));
     return;
   }
   try {
@@ -24,7 +25,7 @@ export async function checkForUpdates(manual = false) {
     if (!update) {
       if (manual) {
         const { getVersion } = await import("@tauri-apps/api/app");
-        flash(`Quire ${await getVersion()} is the latest version`);
+        flash(t("updates.latest", { version: await getVersion() }));
       }
       return;
     }
@@ -46,8 +47,8 @@ export async function checkForUpdates(manual = false) {
     // no release has published update information yet: nothing newer to offer
     if (/valid release JSON|404/i.test(message)) {
       const { getVersion } = await import("@tauri-apps/api/app");
-      flash(`Quire ${await getVersion()} is the latest version`);
-    } else flash(`Could not check for updates: ${message}`);
+      flash(t("updates.latest", { version: await getVersion() }));
+    } else flash(t("errors.checkUpdates", { error: message }));
   }
 }
 
@@ -58,23 +59,27 @@ export function UpdateBanner(props: { beforeRestart: () => Promise<boolean> }) {
     const a = available();
     if (!a || busy()) return;
     // busy from the first click, so a second click can't start a second install while the user is asked
-    setBusy("Preparing…");
+    setBusy(t("updates.preparing"));
     try {
       // installing restarts Quire: unsaved work is saved or deliberately discarded first
       if (!(await props.beforeRestart())) {
         setBusy(null);
         return;
       }
-      setBusy("Downloading…");
+      setBusy(t("updates.downloading"));
       await a.install((done, total) =>
-        setBusy(total ? `Downloading… ${Math.round((done / total) * 100)}%` : "Downloading…"),
+        setBusy(
+          total
+            ? t("updates.downloadingPercent", { percent: Math.round((done / total) * 100) })
+            : t("updates.downloading"),
+        ),
       );
-      setBusy("Restarting…");
+      setBusy(t("updates.restarting"));
       const { relaunch } = await import("@tauri-apps/plugin-process");
       await relaunch();
     } catch (e) {
       setBusy(null);
-      flash(`Could not update: ${(e as Error).message ?? e}`);
+      flash(t("errors.update", { error: (e as Error).message ?? String(e) }));
     }
   };
   return (
@@ -82,7 +87,7 @@ export function UpdateBanner(props: { beforeRestart: () => Promise<boolean> }) {
       <div class="update-banner" role="status">
         <div class="update-row">
           <span class="update-text">
-            <strong>Quire {available()!.version}</strong> is available.
+            <strong>{`Quire ${available()!.version}`}</strong> {t("updates.isAvailable")}
           </span>
           {/* the release page has the notes; the update feed only carries a generic line */}
           <button
@@ -90,17 +95,17 @@ export function UpdateBanner(props: { beforeRestart: () => Promise<boolean> }) {
             onClick={() =>
               api
                 .openReleaseNotes(available()!.version)
-                .catch((e) => flash(`Could not open the release notes: ${e.message ?? e}`))
+                .catch((e) => flash(t("errors.releaseNotes", { error: e.message ?? e })))
             }
           >
-            What's new
+            {t("updates.whatsNew")}
           </button>
           <button class="btn primary" disabled={!!busy()} onClick={() => void update()}>
-            {busy() ?? "Update and Restart"}
+            {busy() ?? t("updates.install")}
           </button>
           <Show when={!busy()}>
             <button class="btn" onClick={() => setDismissed(true)}>
-              Later
+              {t("updates.later")}
             </button>
           </Show>
         </div>

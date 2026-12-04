@@ -3,16 +3,18 @@ import { createMemo, createSignal, For, onMount, Show } from "solid-js";
 import { useModal } from "./a11y";
 import { activeView, commands, run as runText } from "./richtext";
 import { type RefStyle, refText, type Target, targets } from "./xref";
+import { type Key, t } from "./i18n";
 
 export const [refPickerOpen, setRefPickerOpen] = createSignal(false);
 
-const GROUP: Record<Target["kind"], string> = { heading: "Headings", figure: "Figures", table: "Tables" };
+const GROUP: Record<Target["kind"], Key> = { heading: "ref.headings", figure: "ref.figures", table: "ref.tables" };
 
-const STYLES: [RefStyle, string][] = [
-  ["", "Figure 2"],
-  ["num", "2"],
-  ["page", "page 4"],
-  ["title", "Caption text"],
+/** How a reference can read, with a sample of each (the number alone needs no words). */
+const STYLES: [RefStyle, Key | null, string][] = [
+  ["", "ref.style.label", ""],
+  ["num", null, "2"],
+  ["page", "ref.style.page", ""],
+  ["title", "ref.style.title", ""],
 ];
 
 export function RefPicker() {
@@ -66,17 +68,17 @@ function Dialog() {
   useModal(() => el);
   return (
     <div class="modal-backdrop palette-backdrop" onPointerDown={(e) => e.target === e.currentTarget && close()}>
-      <div class="palette" role="dialog" aria-modal="true" aria-label="Insert cross-reference" ref={el}>
+      <div class="palette" role="dialog" aria-modal="true" aria-label={t("ref.dialog")} ref={el}>
         <input
           ref={input}
           class="palette-input"
           role="combobox"
-          aria-label="Heading, figure or table"
+          aria-label={t("ref.searchLabel")}
           aria-expanded="true"
           aria-controls="ref-list"
           aria-autocomplete="list"
           aria-activedescendant={results().length ? `ref-item-${active()}` : undefined}
-          placeholder="Reference a heading, figure or table"
+          placeholder={t("ref.placeholder")}
           value={query()}
           spellcheck={false}
           autocomplete="off"
@@ -86,10 +88,10 @@ function Dialog() {
           }}
           onKeyDown={onKey}
         />
-        <div class="ref-styles" role="radiogroup" aria-label="The reference reads">
-          <span class="ref-styles-label">Reads as</span>
+        <div class="ref-styles" role="radiogroup" aria-label={t("ref.readsLabel")}>
+          <span class="ref-styles-label">{t("ref.readsAs")}</span>
           <For each={STYLES}>
-            {([value, label]) => (
+            {([value, key, sample]) => (
               <button
                 class="ref-style"
                 classList={{ on: style() === value }}
@@ -101,27 +103,21 @@ function Dialog() {
                   input.focus();
                 }}
               >
-                {label}
+                {key ? t(key) : sample}
               </button>
             )}
           </For>
         </div>
-        <div class="palette-list" ref={list} role="listbox" id="ref-list" aria-label="Targets">
+        <div class="palette-list" ref={list} role="listbox" id="ref-list" aria-label={t("ref.targets")}>
           <For
             each={results()}
-            fallback={
-              <div class="palette-empty">
-                {all.length
-                  ? "Nothing matches"
-                  : "Nothing to refer to yet: add a heading, or a caption to a figure or table."}
-              </div>
-            }
+            fallback={<div class="palette-empty">{all.length ? t("ref.nothingMatches") : t("ref.nothingYet")}</div>}
           >
-            {(t, i) => (
+            {(target, i) => (
               <>
-                <Show when={i() === 0 || results()[i() - 1].kind !== t.kind}>
+                <Show when={i() === 0 || results()[i() - 1].kind !== target.kind}>
                   <div class="palette-group" aria-hidden="true">
-                    {GROUP[t.kind]}
+                    {t(GROUP[target.kind])}
                   </div>
                 </Show>
                 <div
@@ -136,9 +132,11 @@ function Dialog() {
                   onClick={() => choose(i())}
                 >
                   <span class="palette-label">
-                    {t.kind === "heading" ? `${t.number}  ${t.title}` : `${refText(t.id)}  ${t.title}`}
+                    {target.kind === "heading"
+                      ? `${target.number}  ${target.title}`
+                      : `${refText(target.id)}  ${target.title}`}
                   </span>
-                  <span class="palette-hint">{refText(t.id, style())}</span>
+                  <span class="palette-hint">{refText(target.id, style())}</span>
                 </div>
               </>
             )}

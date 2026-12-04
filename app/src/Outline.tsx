@@ -8,6 +8,7 @@ import { mathml } from "./math";
 import { spokenExpr } from "./speech";
 import { captionPrefix, headingOf, textOf } from "./Region";
 import { layout, revealRegion, state } from "./store";
+import { type Key, t } from "./i18n";
 
 type Tab = "headings" | "figures" | "checks";
 
@@ -64,7 +65,7 @@ const headings = createRoot(() =>
         const label = words("h", state.report?.html[p.region.id], headingOf);
         out.push({
           id: p.region.id,
-          label: label || "Untitled heading",
+          label: label || t("outline.untitledHeading"),
           level: p.number.split(".").length,
           number: numbered ? p.number : "",
         });
@@ -107,7 +108,7 @@ const checkEntries = createRoot(() =>
         if (c.cell && r) {
           return {
             id: c.id,
-            label: `${tableName(r)} · ${c.row || `row ${c.cell[0] + 1}`}`,
+            label: `${tableName(r)} · ${c.row || t("outline.row", { n: c.cell[0] + 1 })}`,
             level: 1,
             number: "",
             pass: c.pass,
@@ -120,7 +121,7 @@ const checkEntries = createRoot(() =>
         const expr = String(r?.expr ?? "").trim();
         return {
           id: c.id,
-          label: note || (math ? "" : expr || "Check"),
+          label: note || (math ? "" : expr || t("outline.check")),
           level: 1,
           number: "",
           pass: c.pass,
@@ -152,10 +153,10 @@ const current = createRoot(() =>
   }),
 );
 
-const TABS: [Tab, string][] = [
-  ["headings", "Headings"],
-  ["figures", "Figures"],
-  ["checks", "Checks"],
+const TABS: [Tab, Key][] = [
+  ["headings", "outline.headings"],
+  ["figures", "outline.figures"],
+  ["checks", "outline.checks"],
 ];
 
 const countOf = (t: Tab) => entriesOf(t).length;
@@ -164,10 +165,10 @@ function EmptyHint(props: { tab: Tab }) {
   return (
     <p class="ol-hint">
       {props.tab === "headings"
-        ? "No headings yet. Start a line of text with # to make one."
+        ? t("outline.noHeadings")
         : props.tab === "figures"
-          ? "No figures or tables with a caption yet."
-          : "No checks yet. Write a comparison, like σ ≤ f.y."}
+          ? t("outline.noFigures")
+          : t("outline.noChecks")}
     </p>
   );
 }
@@ -201,7 +202,13 @@ function Tree(props: { tab: Tab }) {
     }
   };
   return (
-    <ul ref={root} class="ol-tree" role="tree" aria-label={TABS.find(([t]) => t === props.tab)![1]} onKeyDown={onKeys}>
+    <ul
+      ref={root}
+      class="ol-tree"
+      role="tree"
+      aria-label={t(TABS.find(([id]) => id === props.tab)![1])}
+      onKeyDown={onKeys}
+    >
       <Index each={entriesOf(props.tab)}>
         {(e) => (
           <li
@@ -219,7 +226,7 @@ function Tree(props: { tab: Tab }) {
             <Show when={e().pass !== undefined}>
               <span class="ol-verdict" classList={{ pass: e().pass, fail: !e().pass }}>
                 <span aria-hidden="true">{e().pass ? "✓" : "✗"}</span>
-                <span class="sr-only">{e().pass ? "Passes: " : "Fails: "}</span>
+                <span class="sr-only">{e().pass ? t("outline.passes") : t("outline.fails")}</span>
               </span>
             </Show>
             <Show when={e().number}>
@@ -261,28 +268,21 @@ export function DocumentOutline(props: {
   return (
     <>
       <div class="ol">
-        <Show
-          when={!empty()}
-          fallback={
-            <p class="ol-hint">
-              Nothing to outline yet. Headings, captioned figures and tables, and checks appear here as you write.
-            </p>
-          }
-        >
-          <div class="ol-tabs" role="tablist" aria-label="Outline" onKeyDown={onTabKeys}>
-            {TABS.map(([t, name]) => (
+        <Show when={!empty()} fallback={<p class="ol-hint">{t("outline.nothing")}</p>}>
+          <div class="ol-tabs" role="tablist" aria-label={t("outline.outline")} onKeyDown={onTabKeys}>
+            {TABS.map(([id, name]) => (
               <button
-                id={`ol-tab-${t}`}
+                id={`ol-tab-${id}`}
                 class="ol-tab"
                 role="tab"
-                aria-selected={tab() === t}
+                aria-selected={tab() === id}
                 aria-controls="ol-panel"
-                tabindex={tab() === t ? 0 : -1}
-                onClick={() => setTab(t)}
+                tabindex={tab() === id ? 0 : -1}
+                onClick={() => setTab(id)}
               >
-                {name}
-                <span class="ol-count" classList={{ fail: t === "checks" && failing().length > 0 }}>
-                  {t === "checks" && failing().length ? `✗ ${failing().length}` : countOf(t)}
+                {t(name)}
+                <span class="ol-count" classList={{ fail: id === "checks" && failing().length > 0 }}>
+                  {id === "checks" && failing().length ? `✗ ${failing().length}` : countOf(id)}
                 </span>
               </button>
             ))}
@@ -296,13 +296,13 @@ export function DocumentOutline(props: {
       </div>
       <div class="sidebar-foot ol-foot">
         <button class="nb-new" onClick={props.onNew}>
-          New Notebook…
+          {t("outline.newNotebook")}
         </button>
         <button class="nb-new" onClick={props.onOpen}>
-          Open Notebook…
+          {t("outline.openNotebook")}
         </button>
         <Show when={props.recent.length}>
-          <p class="ol-recent-head">Recent</p>
+          <p class="ol-recent-head">{t("outline.recent")}</p>
           <For each={props.recent}>
             {(r) => (
               <button class="nb-new" title={r.path} onClick={() => props.onRecent(r.path)}>

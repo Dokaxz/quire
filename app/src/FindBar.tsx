@@ -21,6 +21,7 @@ import {
 } from "./find";
 import { flash, revealRegion } from "./store";
 import { Icon } from "./icons";
+import { t } from "./i18n";
 
 export function FindBar() {
   const close = () => setFindOpen(false);
@@ -42,12 +43,11 @@ export function FindBar() {
   const status = () => {
     if (!query()) return "";
     const n = hits().length;
-    if (!n) return "Not found";
+    if (!n) return t("find.notFound");
     const i = currentHit();
-    return i < 0 ? `${n} ${n === 1 ? "region" : "regions"}` : `${i + 1} of ${n}`;
+    return i < 0 ? t("find.regions", { count: n }) : t("find.position", { current: i + 1, total: n });
   };
-  const say = (n: number) =>
-    flash(n ? `Replaced ${n} ${n === 1 ? "occurrence" : "occurrences"}` : "Nothing to replace");
+  const say = (n: number) => flash(n ? t("find.replaced", { count: n }) : t("find.nothingToReplace"));
   // the selected match first, then on to the next one
   const replaceOne = () => {
     const list = hits();
@@ -65,29 +65,33 @@ export function FindBar() {
             class="find-toggle"
             classList={{ on: replaceOpen() }}
             onClick={() => setReplaceOpen(!replaceOpen())}
-            title="Show replace"
-            aria-label="Show replace"
+            title={t("find.showReplace")}
+            aria-label={t("find.showReplace")}
             aria-expanded={replaceOpen()}
           >
             <Icon name={replaceOpen() ? "chevronDown" : "chevronRight"} size={14} />
           </button>
           <input
             ref={findInput}
-            aria-label="Find"
+            aria-label={t("find.find")}
             value={query()}
             onInput={(e) => setQuery(e.currentTarget.value)}
-            placeholder="Find in math and text"
+            placeholder={t("find.placeholder")}
             spellcheck={false}
           />
-          <span class="find-status" role="status" title={query() ? `${occurrences()} occurrences` : ""}>
+          <span
+            class="find-status"
+            role="status"
+            title={query() ? t("find.occurrences", { count: occurrences() }) : ""}
+          >
             {status()}
           </span>
           <button
             class="find-opt"
             classList={{ on: matchCase() }}
             onClick={() => setMatchCase(!matchCase())}
-            title="Match case"
-            aria-label="Match case"
+            title={t("find.matchCase")}
+            aria-label={t("find.matchCase")}
             aria-pressed={matchCase()}
           >
             Aa
@@ -96,18 +100,19 @@ export function FindBar() {
             class="find-opt"
             classList={{ on: wholeWord() }}
             onClick={() => setWholeWord(!wholeWord())}
-            title="Whole names only"
-            aria-label="Whole names only"
+            title={t("find.wholeNames")}
+            aria-label={t("find.wholeNames")}
             aria-pressed={wholeWord()}
           >
-            <u>ab</u>
+            {/* a sample word, not a label */}
+            <u>{"ab"}</u>
           </button>
           <button
             class="find-nav"
             onClick={() => findStep(-1)}
             disabled={!hits().length}
-            title="Previous (⇧↩)"
-            aria-label="Previous match"
+            title={`${t("find.previous")} (⇧↩)`}
+            aria-label={t("find.previousMatch")}
           >
             <Icon name="chevronLeft" />
           </button>
@@ -115,12 +120,12 @@ export function FindBar() {
             class="find-nav"
             onClick={() => findStep(1)}
             disabled={!hits().length}
-            title="Next (↩)"
-            aria-label="Next match"
+            title={`${t("find.next")} (↩)`}
+            aria-label={t("find.nextMatch")}
           >
             <Icon name="chevronRight" />
           </button>
-          <button class="find-nav" onClick={close} title="Close (Esc)" aria-label="Close">
+          <button class="find-nav" onClick={close} title={t("find.closeTitle")} aria-label={t("find.close")}>
             <Icon name="close" />
           </button>
         </div>
@@ -129,23 +134,23 @@ export function FindBar() {
             <span class="find-toggle" />
             <input
               ref={replaceInput}
-              aria-label="Replace with"
+              aria-label={t("find.replaceWith")}
               value={replacement()}
               onInput={(e) => setReplacement(e.currentTarget.value)}
-              placeholder="Replace with"
+              placeholder={t("find.replaceWith")}
               spellcheck={false}
             />
-            <button class="find-act" onClick={replaceOne} disabled={!hits().length} title="Replace (↩)">
-              Replace
+            <button class="find-act" onClick={replaceOne} disabled={!hits().length} title={`${t("find.replace")} (↩)`}>
+              {t("find.replace")}
             </button>
             <button
               class="find-act"
               onClick={() => say(replaceHits(hits().map((h) => h.id)))}
               disabled={!hits().length}
-              title="Replace all"
-              aria-label="Replace all"
+              title={t("find.replaceAll")}
+              aria-label={t("find.replaceAll")}
             >
-              All
+              {t("find.all")}
             </button>
           </div>
         </Show>

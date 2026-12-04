@@ -83,6 +83,7 @@ import {
 import type { Expr, Fix, Region } from "./types";
 import { bodySize, fontStack, mathSize, typeset } from "./typography";
 import { Icon } from "./icons";
+import { type Key, t } from "./i18n";
 
 export interface RegionProps {
   region: Region;
@@ -159,12 +160,12 @@ function editCaptionLabel(e: MouseEvent, kind: "figure" | "table") {
     updateDoc((d) => {
       d.styles = { ...d.styles, numbering: { ...d.styles?.numbering, [key]: v || undefined } };
     });
-  openPopover(e, kind === "table" ? "Table captions" : "Figure captions", () => (
+  openPopover(e, kind === "table" ? t("region.tableCaptions") : t("region.figureCaptions"), () => (
     <>
-      <Field label="Every caption reads" hint="{n} is the number, e.g. Figura {n} –">
+      <Field label={t("region.captionReads")} hint={t("region.captionReadsHint")}>
         <InspText value={labelPattern(kind)} placeholder={defaultLabel(kind)} onCommit={set} />
       </Field>
-      <div class="insp-hint">Empty follows the document's language. Also in Document ▸ Numbering.</div>
+      <div class="insp-hint">{t("region.captionEmpty")}</div>
     </>
   ));
 }
@@ -198,7 +199,7 @@ function Caption(props: { p: Placed; hidden?: boolean }) {
       >
         <span
           class="caption-num"
-          title="Double-click to rename all"
+          title={t("region.renameAll")}
           onDblClick={(e) => editCaptionLabel(e, r().kind === "table" ? "table" : "figure")}
         >
           {captionPrefix(r(), props.p.number)}
@@ -208,7 +209,7 @@ function Caption(props: { p: Placed; hidden?: boolean }) {
           fallback={
             <span
               class="caption-edit-target"
-              title="Double-click to edit"
+              title={t("region.doubleClickToEdit")}
               onDblClick={(e) => {
                 e.stopPropagation();
                 setEditing(true);
@@ -223,7 +224,7 @@ function Caption(props: { p: Placed; hidden?: boolean }) {
             value={localized(r().caption!.text, lang())}
             size={Math.max(12, localized(r().caption!.text, lang()).length + 2)}
             spellcheck={true}
-            aria-label="Caption"
+            aria-label={t("region.caption")}
             // after the menu that opened it has closed and handed focus back to the page
             ref={(el) => setTimeout(() => (el.focus(), el.select()), 60)}
             onPointerDown={(e) => e.stopPropagation()}
@@ -280,7 +281,8 @@ function RichTextEditor(props: { p: Placed; style: Record<string, string | undef
 
 /** The engine's repair for an error, one click away. */
 function FixButton(props: { id: string; fix: Fix }) {
-  const label = () => (props.fix.kind === "rename" ? `Use ${props.fix.to}` : "Show definition");
+  const label = () =>
+    props.fix.kind === "rename" ? t("region.useName", { name: props.fix.to }) : t("region.showDefinition");
   return (
     <button
       class="err-fix"
@@ -387,9 +389,10 @@ function MathBody(props: { r: Region; noteWidth: () => number }) {
             class="check-badge"
             aria-hidden="true"
             classList={{ pass: check() === true, fail: check() === false }}
-            title={check() ? "This check passes" : "This check fails"}
+            title={check() ? t("region.checkPasses") : t("region.checkFails")}
           >
-            {check() ? "✓" : "✗ fails"}
+            {/* printed: the document's words, not the interface's (#11, phase 2) */}
+            {check() ? "✓" : "✗ fails" /* i18n-ignore */}
           </span>
         </Show>
         <Show when={props.r.note && !editing()}>
@@ -398,7 +401,7 @@ function MathBody(props: { r: Region; noteWidth: () => number }) {
           <Html
             html={state.report?.html[`${props.r.id}:note`]}
             class="note"
-            title="Drag to put the note on another side"
+            title={t("region.noteDrag")}
             onPointerDown={(e) => startNoteDrag(e, props.r.id)}
             style={
               noteSide(props.r.notePosition) === "above" || noteSide(props.r.notePosition) === "below"
@@ -466,7 +469,13 @@ function ImageBody(props: { p: Placed }) {
         when={url()}
         fallback={<div class="img-missing" style={{ width: `${size()[0]}px`, height: `${size()[1]}px` }} />}
       >
-        <img src={url()} width={size()[0]} height={size()[1]} draggable={false} alt={r().caption ? "" : "Image"} />
+        <img
+          src={url()}
+          width={size()[0]}
+          height={size()[1]}
+          draggable={false}
+          alt={r().caption ? "" : t("region.image")}
+        />
       </Show>
       <Show when={r().caption?.position !== "above"}>
         <Caption p={props.p} />
@@ -533,8 +542,8 @@ function AreaBody(props: { p: Placed }) {
           class="disclosure"
           onPointerDown={(e) => e.stopPropagation()}
           onClick={() => toggleArea(r().id)}
-          title={r().collapsed ? "Expand" : "Collapse"}
-          aria-label={r().collapsed ? "Expand area" : "Collapse area"}
+          title={r().collapsed ? t("region.expand") : t("region.collapse")}
+          aria-label={r().collapsed ? t("region.expandArea") : t("region.collapseArea")}
           aria-expanded={!r().collapsed}
         >
           <Icon name={r().collapsed ? "chevronRight" : "chevronDown"} size={14} />
@@ -593,7 +602,7 @@ function TableBody(props: { p: Placed; part?: number }) {
       when={rows()}
       fallback={
         <div class="placeholder-box" style={{ width: `${r().size?.[0] ?? 300}px` }}>
-          Table of <code>{r().source ?? "—"}</code>
+          {t("region.tableOf")} <code>{r().source ?? "—"}</code>
           <Show when={view()?.error}>
             <div class="err">{view()!.error}</div>
           </Show>
@@ -669,6 +678,7 @@ function ChecksBody(props: { p: Placed }) {
   const summary = () => {
     const f = failing().length;
     const n = checks().length;
+    // printed: the document's words, not the interface's (#11, phase 2)
     return f ? `${f} of ${n} failing` : n === 1 ? "1 check, passing" : `All ${n} checks pass`;
   };
   // rows stay in place as the layout changes; each one updates only what changed in it
@@ -677,6 +687,7 @@ function ChecksBody(props: { p: Placed }) {
       <div class="contents-title">{String(r().title ?? "Summary of Checks")}</div>
       <Show
         when={checks().length}
+        // i18n-ignore-next: printed with the document (#11, phase 2)
         fallback={<div class="contents-empty">No checks yet: write a comparison, like σ ≤ f.y.</div>}
       >
         <div class="checks-total" classList={{ failing: failing().length > 0 }}>
@@ -708,7 +719,7 @@ function CheckRow(props: { c: Check; start: number }) {
       data-ref={props.c.id}
       onPointerDown={(ev) => ev.stopPropagation()}
       onClick={() => revealRegion(props.c.id)}
-      title="Go to"
+      title={t("region.goTo")}
     >
       <span class="checks-mark" classList={{ pass: props.c.pass, fail: !props.c.pass }}>
         {props.c.pass ? "✓" : "✗"}
@@ -787,7 +798,8 @@ function ContentsBody(props: { p: Placed }) {
   return (
     <div class="contents" style={{ width: `${Math.min(availableWidth(props.p.x), 640)}px` }}>
       <div class="contents-title">{String(r().title ?? "Contents")}</div>
-      <Show when={entries().length} fallback={<div class="contents-empty">Nothing to list yet.</div>}>
+      {/* printed with the document: its words, not the interface's (#11, phase 2) */}
+      <Show when={entries().length} fallback={<div class="contents-empty">Nothing to list yet.</div> /* i18n-ignore */}>
         <Index each={entries()}>
           {(e) => (
             <div
@@ -795,7 +807,7 @@ function ContentsBody(props: { p: Placed }) {
               data-ref={e().id}
               onPointerDown={(ev) => ev.stopPropagation()}
               onClick={() => revealRegion(e().id)}
-              title="Go to"
+              title={t("region.goTo")}
             >
               <Show when={e().number}>
                 <span class="contents-num">{e().number}</span>
@@ -890,7 +902,7 @@ function ResizeHandle(props: { p: Placed }) {
       class="resize-handle"
       classList={{ corner: resizable(r()) }}
       onPointerDown={onDown}
-      title={resizable(r()) ? `Drag to resize (${isMac ? "⌘" : "Ctrl+"}Arrows)` : "Drag to resize"}
+      title={resizable(r()) ? t("region.resizeKeys", { mod: isMac ? "⌘" : "Ctrl+" }) : t("region.resize")}
     />
   );
 }
@@ -914,9 +926,9 @@ function openUnitMenu(e: MouseEvent, r: Region) {
     checked: c.unit === current,
     run: () => setUnit(c.unit),
   }));
-  items.push(null, { label: "Automatic", checked: !current, run: () => setUnit(undefined) });
+  items.push(null, { label: t("region.unitAutomatic"), checked: !current, run: () => setUnit(undefined) });
   items.push({
-    label: "Other Unit…",
+    label: t("region.otherUnit"),
     run: () => {
       closeMenu();
       startEditing(r.id);
@@ -926,11 +938,11 @@ function openUnitMenu(e: MouseEvent, r: Region) {
   setMenu({ x: box.left, y: box.bottom + 4, items });
 }
 
-const KIND_LABEL: Record<string, string> = {
-  data: "Data import (not supported in this version yet)",
-  legacy: "Unconverted SMath region",
+const KIND_LABEL: Record<string, Key> = {
+  data: "region.kindData",
+  legacy: "region.kindLegacy",
   // held by the engine when it can't read a region (a newer Quire's); saved back as it was
-  unreadable: "A region this version of Quire can't read, kept as it is",
+  unreadable: "region.kindUnreadable",
 };
 
 /** Regions that can be split across pages; the others move to the next page whole. */
@@ -1259,7 +1271,7 @@ export function RegionBox(props: RegionProps) {
         // a result's unit can be clicked: say so (the unit is MathML, so the tooltip is set when pointed at)
         const u = (e.target as Element).closest?.(".res .u");
         if (u && !editing() && state.views[r().id]?.unitChoices?.length)
-          u.setAttribute("title", "Click to show in another unit");
+          u.setAttribute("title", t("region.otherUnitTip"));
       }}
       onPointerDown={(e) => {
         // inside the region being edited, clicks belong to the editor, not the canvas
@@ -1302,7 +1314,7 @@ export function RegionBox(props: RegionProps) {
             class="placeholder-box"
             style={{ width: `${r().size?.[0] ?? 240}px`, height: `${r().size?.[1] ?? 60}px` }}
           >
-            {KIND_LABEL[r().kind] ?? r().kind}
+            {KIND_LABEL[r().kind] ? t(KIND_LABEL[r().kind]) : r().kind}
           </div>
         }
       >
@@ -1339,7 +1351,7 @@ export function RegionBox(props: RegionProps) {
         <Match when={r().kind === "pagebreak"}>
           {/* a mark on screen only: what follows starts on the next page (store.ts computeLayout) */}
           <div class="pagebreak-mark" style={{ width: `${availableWidth(placed().x)}px` }}>
-            <span>Page break</span>
+            <span>{t("region.pageBreak")}</span>
           </div>
         </Match>
       </Switch>
@@ -1360,8 +1372,8 @@ export function RegionBox(props: RegionProps) {
       >
         <button
           class="plot-this"
-          title="Plot this function below it"
-          aria-label="Plot this function"
+          title={t("region.plotThisBelow")}
+          aria-label={t("region.plotThis")}
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
@@ -1371,7 +1383,7 @@ export function RegionBox(props: RegionProps) {
         >
           <span>
             <Icon name="plot" size={12} />
-            Plot
+            {t("region.plot")}
           </span>
         </button>
       </Show>

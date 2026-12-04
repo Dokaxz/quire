@@ -1,5 +1,6 @@
 // The document's built-in typography: what text and math look like where its styles say nothing.
 // See docs/02-file-format.md §3 (`styles.typography`).
+import type { Key } from "./i18n/types";
 import type { Doc } from "./types";
 
 /**
@@ -43,6 +44,9 @@ export const SANS_FONT = "Quire Sans";
 
 export interface PresetInfo {
   id: FontPreset;
+  /** The name shown, in the interface's language: `t(key)`. */
+  key: Key;
+  /** The English name. */
   label: string;
   /** What `styles.body.font` stores: the default stores nothing, custom the family typed. */
   font?: string;
@@ -54,9 +58,11 @@ export interface PresetInfo {
  * inline math lines up with the prose in both.
  */
 export const PRESETS: readonly PresetInfo[] = [
-  { id: "serif", label: "Serif (Quire Text)" },
-  { id: "sans", label: "Sans (Quire Sans)", font: SANS_FONT },
-  { id: "custom", label: "Custom…" },
+  // `key` is the name shown (t(key)); `label` the English one, for code that has no catalog at hand.
+  // This module can't import the catalogs: settings.ts imports it, and the catalogs read the settings.
+  { id: "serif", key: "typography.serif", label: "Serif (Quire Text)" }, // i18n-ignore
+  { id: "sans", key: "typography.sans", label: "Sans (Quire Sans)", font: SANS_FONT }, // i18n-ignore
+  { id: "custom", key: "typography.custom", label: "Custom…" }, // i18n-ignore
 ];
 
 /** The preset a stored body font belongs to: none, or the default face's own name, is the serif. */
@@ -99,7 +105,7 @@ export function fontStack(name: string): string {
 }
 
 /** Math faces that are Quire Math: a document naming one draws its math as the default does. */
-const QUIRE_MATH = new Set(["Quire Math", "STIX Two Math"]);
+const QUIRE_MATH = new Set(["Quire Math", "STIX Two Math"]); // i18n-ignore
 
 /**
  * The math's font stack for `--math-font` on the scene when a typeset document names a math face

@@ -2,14 +2,15 @@
 // `display.mode`, else `hideInput` (written by earlier imports), else the document's
 // `settings.display.mode`, else formula and result. quire-service `result_display` reads it the
 // same way for the substituted values and the Word export; math.ts `mathml` draws it.
+import { t } from "./i18n";
 import type { Doc, Region } from "./types";
 
 export type ResultDisplay = "formula-result" | "formula" | "result" | "name-result" | "substituted";
 
 export interface DisplayChoice {
   mode: ResultDisplay;
-  /** In menus. */
-  label: string;
+  /** In menus, in the interface's language (read when shown). */
+  readonly label: string;
   /** In the Inspector's lists, after the label. */
   example: string;
   /** Its command id (App.tsx `runCommand`, the palette, the native menu). */
@@ -20,16 +21,41 @@ export interface DisplayChoice {
 export const RESULT_DISPLAYS: DisplayChoice[] = [
   {
     mode: "formula-result",
-    label: "Formula and Result",
+    get label() {
+      return t("display.formulaResult");
+    },
     example: "C ≔ A·B = 400 mm²",
     command: "display_formula_result",
   },
-  { mode: "formula", label: "Hide Result", example: "C ≔ A·B", command: "display_formula" },
-  { mode: "result", label: "Result Only", example: "400 mm²", command: "display_result" },
-  { mode: "name-result", label: "Omit Formula", example: "C = 400 mm²", command: "display_name_result" },
+  {
+    mode: "formula",
+    get label() {
+      return t("display.formula");
+    },
+    example: "C ≔ A·B",
+    command: "display_formula",
+  },
+  {
+    mode: "result",
+    get label() {
+      return t("display.result");
+    },
+    example: "400 mm²",
+    command: "display_result",
+  },
+  {
+    mode: "name-result",
+    get label() {
+      return t("display.nameResult");
+    },
+    example: "C = 400 mm²",
+    command: "display_name_result",
+  },
   {
     mode: "substituted",
-    label: "Show All with Values",
+    get label() {
+      return t("display.substituted");
+    },
     example: "C ≔ A·B = (20 mm)·(20 mm) = 400 mm²",
     command: "display_substituted",
   },

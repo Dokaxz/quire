@@ -49,20 +49,21 @@ import {
 } from "./notebook";
 import { askMove, askTrash, SidebarDialogs } from "./SidebarDialogs";
 import { flash, state } from "./store";
+import { type Key, t } from "./i18n";
 
 const mod = isMac ? "⌘" : "Ctrl+";
 
-/** Section colours, as OneNote's coloured tabs. */
-export const COLORS: [string, string][] = [
-  ["Red", "#e5484d"],
-  ["Orange", "#f76b15"],
-  ["Yellow", "#e2a336"],
-  ["Green", "#30a46c"],
-  ["Teal", "#12a594"],
-  ["Blue", "#3e63dd"],
-  ["Purple", "#8e4ec6"],
-  ["Pink", "#d6409f"],
-  ["Grey", "#8b8d98"],
+/** Section colours, as OneNote's coloured tabs: the name's key, the colour. */
+export const COLORS: [Key, string][] = [
+  ["sidebar.color.red", "#e5484d"],
+  ["sidebar.color.orange", "#f76b15"],
+  ["sidebar.color.yellow", "#e2a336"],
+  ["sidebar.color.green", "#30a46c"],
+  ["sidebar.color.teal", "#12a594"],
+  ["sidebar.color.blue", "#3e63dd"],
+  ["sidebar.color.purple", "#8e4ec6"],
+  ["sidebar.color.pink", "#d6409f"],
+  ["sidebar.color.grey", "#8b8d98"],
 ];
 
 const folderName = (path: string) =>
@@ -97,7 +98,7 @@ export async function openNotebookAt(path: string) {
   try {
     await openNotebook(path);
   } catch (e) {
-    flash(`Could not open ${folderName(path)}: ${(e as Error).message}`);
+    flash(t("sidebar.couldNotOpen", { name: folderName(path), error: (e as Error).message }));
     forgetNotebook(path);
   }
 }
@@ -114,7 +115,7 @@ export async function newNotebookDialog() {
     await api.notebook("create_notebook", { path, ext: DOC_EXT });
     await openNotebook(path);
   } catch (e) {
-    flash(`Could not make the notebook: ${(e as Error).message}`);
+    flash(t("sidebar.couldNotMakeNotebook", { error: (e as Error).message }));
   }
 }
 
@@ -124,10 +125,10 @@ function openSwitcher(e: MouseEvent) {
   const items: MenuItems = [
     ...others.map((p) => ({ label: folderName(p), run: () => (closeMenu(), void openRecentNotebook(p)) })),
     ...(others.length ? [null] : []),
-    { label: "New Notebook…", run: () => (closeMenu(), void newNotebookDialog()) },
-    { label: "Open Notebook…", shortcut: `⇧${mod}O`, run: () => (closeMenu(), void openNotebookDialog()) },
+    { label: t("sidebar.newNotebook"), run: () => (closeMenu(), void newNotebookDialog()) },
+    { label: t("sidebar.openNotebook"), shortcut: `⇧${mod}O`, run: () => (closeMenu(), void openNotebookDialog()) },
   ];
-  if (nb.book) items.push(null, { label: "Close Notebook", run: () => (closeMenu(), void closeNotebook()) });
+  if (nb.book) items.push(null, { label: t("sidebar.closeNotebook"), run: () => (closeMenu(), void closeNotebook()) });
   setMenu({ x: box.left, y: box.bottom + 4, items });
 }
 
@@ -136,7 +137,6 @@ function openSwitcher(e: MouseEvent) {
 // ---------------------------------------------------------------------------
 
 const trashKey = isMac ? "⌫" : "Del";
-const plural = (n: number) => (n === 1 ? "1 Item" : `${n} Items`);
 
 /** The selection a command on `rel` acts on: all of it when `rel` is in it, else `rel` alone. */
 function actOn(rel: string): string[] {
@@ -151,35 +151,39 @@ function itemMenu(node: NbNode | null, x: number, y: number) {
   const many = node ? actOn(node.rel) : [];
   if (!node) {
     items = [
-      { label: "New Note", shortcut: `${mod}N`, run: go(() => void newNote("")) },
-      { label: "New Section", shortcut: `⌥${mod}N`, run: go(() => void newSection("")) },
+      { label: t("sidebar.newNote"), shortcut: `${mod}N`, run: go(() => void newNote("")) },
+      { label: t("sidebar.newSection"), shortcut: `⌥${mod}N`, run: go(() => void newSection("")) },
     ];
   } else if (many.length > 1) {
     items = [
-      { label: `Move ${plural(many.length)} to…`, run: go(() => askMove(many)) },
-      { label: `New Section with ${plural(many.length)}`, run: go(() => void newSectionWith(many)) },
+      { label: t("sidebar.moveManyTo", { count: many.length }), run: go(() => askMove(many)) },
+      { label: t("sidebar.newSectionWith", { count: many.length }), run: go(() => void newSectionWith(many)) },
       null,
-      { label: `Move ${plural(many.length)} to Trash…`, shortcut: trashKey, run: go(() => askTrash(many)) },
+      {
+        label: t("sidebar.moveManyToTrash", { count: many.length }),
+        shortcut: trashKey,
+        run: go(() => askTrash(many)),
+      },
     ];
   } else if (node.kind === "section") {
     items = [
-      { label: "New Note in Section", run: go(() => void newNote(node.rel)) },
-      { label: "New Section Inside", run: go(() => void newSection(node.rel)) },
+      { label: t("sidebar.newNoteInSection"), run: go(() => void newNote(node.rel)) },
+      { label: t("sidebar.newSectionInside"), run: go(() => void newSection(node.rel)) },
       null,
-      { label: "Rename", shortcut: "F2", run: go(() => setNb("renaming", node.rel)) },
-      { label: "Move to…", run: go(() => askMove([node.rel])) },
+      { label: t("sidebar.rename"), shortcut: "F2", run: go(() => setNb("renaming", node.rel)) },
+      { label: t("sidebar.moveTo"), run: go(() => askMove([node.rel])) },
       null,
       {
-        label: "Colour",
+        label: t("sidebar.colour"),
         dots: [
           {
-            label: "No Colour",
+            label: t("sidebar.noColour"),
             color: null,
             checked: !node.color,
             run: go(() => void setStyle(node.rel, { color: null })),
           },
           ...COLORS.map(([name, c]) => ({
-            label: name,
+            label: t(name),
             color: c,
             checked: node.color === c,
             run: go(() => void setStyle(node.rel, { color: c })),
@@ -187,16 +191,16 @@ function itemMenu(node: NbNode | null, x: number, y: number) {
         ],
       },
       null,
-      { label: "Move to Trash…", shortcut: trashKey, run: go(() => askTrash([node.rel])) },
+      { label: t("sidebar.moveToTrash"), shortcut: trashKey, run: go(() => askTrash([node.rel])) },
     ];
   } else {
     items = [
-      { label: "Open", run: go(() => void openNote(node.rel)) },
-      { label: "Rename", shortcut: "F2", run: go(() => setNb("renaming", node.rel)) },
-      { label: "Duplicate", run: go(() => void duplicate(node.rel)) },
-      { label: "Move to…", run: go(() => askMove([node.rel])) },
+      { label: t("sidebar.open"), run: go(() => void openNote(node.rel)) },
+      { label: t("sidebar.rename"), shortcut: "F2", run: go(() => setNb("renaming", node.rel)) },
+      { label: t("sidebar.duplicate"), run: go(() => void duplicate(node.rel)) },
+      { label: t("sidebar.moveTo"), run: go(() => askMove([node.rel])) },
       null,
-      { label: "Move to Trash…", shortcut: trashKey, run: go(() => askTrash([node.rel])) },
+      { label: t("sidebar.moveToTrash"), shortcut: trashKey, run: go(() => askTrash([node.rel])) },
     ];
   }
   setMenu({ x, y, items });
@@ -339,7 +343,7 @@ function dragKeys(e: KeyboardEvent) {
   e.preventDefault();
   e.stopImmediatePropagation();
   endDrag();
-  announce("Move cancelled");
+  announce(t("sidebar.moveCancelled"));
 }
 
 function track(x: number, y: number) {
@@ -470,7 +474,7 @@ function NameInput(props: { value: string; onDone: (name: string | null) => void
       }}
       class={`nb-rename ${props.class ?? ""}`}
       value={props.value}
-      aria-label="Name"
+      aria-label={t("sidebar.name")}
       spellcheck={false}
       onKeyDown={(e) => {
         e.stopPropagation();
@@ -547,7 +551,7 @@ function Row(props: { node: NbNode; depth: number }) {
         aria-expanded={isSection() ? open() : undefined}
         aria-selected={picked()}
         aria-current={current() ? "page" : undefined}
-        aria-label={isSection() ? `${n().name}, section` : n().name}
+        aria-label={isSection() ? t("sidebar.sectionRow", { name: n().name }) : n().name}
         data-rel={n().rel}
         tabIndex={current() ? 0 : -1}
         style={{ "padding-left": `${8 + props.depth * 16}px`, "--nb-color": n().color ?? "" }}
@@ -597,8 +601,8 @@ function Row(props: { node: NbNode; depth: number }) {
             <button
               class="nb-act"
               tabIndex={-1}
-              title="New note in this section"
-              aria-label={`New note in ${n().name}`}
+              title={t("sidebar.newNoteInThisSection")}
+              aria-label={t("sidebar.newNoteIn", { name: n().name })}
               onClick={(e) => {
                 e.stopPropagation();
                 void newNote(n().rel);
@@ -612,8 +616,8 @@ function Row(props: { node: NbNode; depth: number }) {
           <button
             class="nb-act"
             tabIndex={-1}
-            title="More"
-            aria-label={`More for ${n().name}`}
+            title={t("sidebar.more")}
+            aria-label={t("sidebar.moreFor", { name: n().name })}
             onClick={(e) => {
               e.stopPropagation();
               const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -643,13 +647,13 @@ function Row(props: { node: NbNode; depth: number }) {
               classList={{ "drop-inside": inside() }}
               role="treeitem"
               aria-level={props.depth + 2}
-              aria-label={`Add a note to ${n().name}`}
+              aria-label={t("sidebar.addNoteTo", { name: n().name })}
               data-add={n().rel}
               tabIndex={-1}
               style={{ "padding-left": `${30 + (props.depth + 1) * 16}px` }}
               onClick={() => !justDragged && void newNote(n().rel)}
             >
-              <span class="nb-link">Add a note</span>
+              <span class="nb-link">{t("sidebar.addNote")}</span>
             </div>
           </li>
         </ul>
@@ -757,7 +761,7 @@ function treeKeys(e: KeyboardEvent, root: HTMLElement) {
     case "z":
     case "Z":
       if (!cmd || e.shiftKey) return;
-      void undoMove().then((done) => !done && flash("Nothing to undo in the notebook"));
+      void undoMove().then((done) => !done && flash(t("sidebar.nothingToUndo")));
       break;
     case "Escape":
       // a selection of several drops back to the focused item; the page is a Tab away
@@ -792,8 +796,8 @@ function UndoBar() {
       {(m) => (
         <div class="nb-undo" role="status">
           <span class="nb-undo-text">{m().what}</span>
-          <button class="nb-undo-btn" onClick={() => void undoMove()} title={`Undo (${mod}Z in the sidebar)`}>
-            Undo
+          <button class="nb-undo-btn" onClick={() => void undoMove()} title={t("sidebar.undoTitle", { shortcut: mod })}>
+            {t("sidebar.undo")}
           </button>
         </div>
       )}
@@ -827,13 +831,13 @@ function Results(props: { onOpen: () => void }) {
       when={nb.hits}
       fallback={
         <p class="nb-hint" aria-live="polite">
-          Searching…
+          {t("sidebar.searching")}
         </p>
       }
     >
       {(hits) => (
-        <Show when={hits().length} fallback={<p class="nb-hint">No notes contain “{nb.query.trim()}”.</p>}>
-          <ul class="nb-results" role="listbox" aria-label="Search results">
+        <Show when={hits().length} fallback={<p class="nb-hint">{t("sidebar.noHits", { query: nb.query.trim() })}</p>}>
+          <ul class="nb-results" role="listbox" aria-label={t("sidebar.searchResults")}>
             <For each={hits()}>
               {(h) => (
                 <li role="none">
@@ -900,7 +904,7 @@ export function Sidebar(props: { collapsed?: boolean }) {
   createEffect(
     on(
       () => nb.current,
-      (rel) => rel && announce(`${titleOf(rel)} opened`),
+      (rel) => rel && announce(t("sidebar.opened", { name: titleOf(rel) })),
       { defer: true },
     ),
   );
@@ -927,7 +931,7 @@ export function Sidebar(props: { collapsed?: boolean }) {
     <nav
       class="sidebar"
       classList={{ collapsed: !!props.collapsed }}
-      aria-label={nb.book ? "Notebook" : "Document outline"}
+      aria-label={nb.book ? t("sidebar.notebook") : t("sidebar.documentOutline")}
       aria-hidden={props.collapsed || undefined}
       inert={props.collapsed || undefined}
       style={{ width: `${sidebarWidth()}px`, "--sb-width": `${sidebarWidth()}px` }}
@@ -936,8 +940,8 @@ export function Sidebar(props: { collapsed?: boolean }) {
         <button
           class="sb-icon"
           onClick={() => setSidebarOpen(false)}
-          title={`Hide the sidebar (${mod}\\)`}
-          aria-label="Hide the sidebar"
+          title={t("sidebar.hideTitle", { shortcut: `${mod}\\` })}
+          aria-label={t("sidebar.hide")}
         >
           <svg
             width="16"
@@ -953,7 +957,12 @@ export function Sidebar(props: { collapsed?: boolean }) {
           </svg>
         </button>
         <Show when={nb.book}>
-          <button class="sb-icon" onClick={() => void newNote()} title={`New note (${mod}N)`} aria-label="New note">
+          <button
+            class="sb-icon"
+            onClick={() => void newNote()}
+            title={t("sidebar.newNoteTitle", { shortcut: `${mod}N` })}
+            aria-label={t("sidebar.newNoteLower")}
+          >
             <svg
               width="16"
               height="16"
@@ -1010,8 +1019,8 @@ export function Sidebar(props: { collapsed?: boolean }) {
               <input
                 ref={searchInput}
                 type="search"
-                placeholder="Search notes"
-                aria-label="Search notes"
+                placeholder={t("sidebar.searchNotes")}
+                aria-label={t("sidebar.searchNotes")}
                 value={nb.query}
                 spellcheck={false}
                 onInput={(e) => setQuery(e.currentTarget.value)}
@@ -1079,7 +1088,7 @@ export function Sidebar(props: { collapsed?: boolean }) {
                   <For each={book().children}>{(n) => <Row node={n} depth={0} />}</For>
                 </ul>
                 <Show when={count() === 0 && !book().children.length}>
-                  <p class="nb-hint">This notebook is empty.</p>
+                  <p class="nb-hint">{t("sidebar.empty")}</p>
                 </Show>
               </Show>
             </div>
@@ -1089,13 +1098,13 @@ export function Sidebar(props: { collapsed?: boolean }) {
                 <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
                   <path d="M6 1.5v9M1.5 6h9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
                 </svg>
-                New note
+                {t("sidebar.newNoteLower")}
               </button>
               <button
                 class="sb-icon"
                 onClick={() => void newSection()}
-                title={`New section (⌥${mod}N)`}
-                aria-label="New section"
+                title={t("sidebar.newSectionTitle", { shortcut: `⌥${mod}N` })}
+                aria-label={t("sidebar.newSectionLower")}
               >
                 <svg
                   width="16"
@@ -1123,7 +1132,7 @@ export function Sidebar(props: { collapsed?: boolean }) {
         class="sidebar-resize"
         role="separator"
         aria-orientation="vertical"
-        aria-label="Resize the sidebar"
+        aria-label={t("sidebar.resize")}
         onPointerDown={onResize}
       />
     </nav>
@@ -1136,8 +1145,8 @@ export function SidebarToggle() {
     <button
       class="icon-btn sb-show"
       onClick={() => setSidebarOpen(true)}
-      title={`Show the sidebar (${mod}\\)`}
-      aria-label="Show the sidebar"
+      title={t("sidebar.showTitle", { shortcut: `${mod}\\` })}
+      aria-label={t("sidebar.show")}
     >
       <svg
         aria-hidden="true"
@@ -1176,7 +1185,12 @@ export function NoteTitle() {
       <Show
         when={editing()}
         fallback={
-          <button class="crumb-note" title="Rename" onClick={() => setEditing(true)} data-tauri-drag-region={false}>
+          <button
+            class="crumb-note"
+            title={t("sidebar.rename")}
+            onClick={() => setEditing(true)}
+            data-tauri-drag-region={false}
+          >
             {titleOf(rel())}
           </button>
         }

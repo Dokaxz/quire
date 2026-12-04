@@ -5,6 +5,7 @@ import { Portal } from "solid-js/web";
 import { useModal } from "./a11y";
 import { find, moveItems, nb, type NbNode, parentOf, topmost, trashItems, walk, within } from "./notebook";
 import { Icon } from "./icons";
+import { t } from "./i18n";
 
 /** The items waiting for a yes before they go to the Trash. */
 export const [trashAsk, setTrashAsk] = createSignal<string[] | null>(null);
@@ -33,7 +34,7 @@ function whatGoes(rel: string): { name: string; more: string } {
   const c = countNotes(n);
   return {
     name: n.name,
-    more: c === 0 ? "empty section" : c === 1 ? "section with 1 note" : `section with ${c} notes`,
+    more: c === 0 ? t("sidebar.dialog.emptySection") : t("sidebar.dialog.sectionWithNotes", { count: c }),
   };
 }
 
@@ -69,11 +70,12 @@ function ConfirmTrash(props: { items: string[] }) {
   const one = items.length === 1 ? whatGoes(items[0]) : null;
   const shown = items.slice(0, 6);
   const notesIn = one && find(items[0])?.kind === "section" ? countNotes(find(items[0])!) : 0;
-  const explain = !one
-    ? "You can put them back from the Trash."
-    : notesIn
-      ? `The ${notesIn === 1 ? "note" : `${notesIn} notes`} in it ${notesIn === 1 ? "goes" : "go"} too. You can put everything back from the Trash.`
-      : "You can put it back from the Trash.";
+  const explain = () =>
+    !one
+      ? t("sidebar.dialog.putThemBack")
+      : notesIn
+        ? t("sidebar.dialog.notesGoToo", { count: notesIn })
+        : t("sidebar.dialog.putItBack");
   const close = () => {
     setTrashAsk(null);
     refocus(nb.current ?? undefined);
@@ -105,9 +107,11 @@ function ConfirmTrash(props: { items: string[] }) {
             </div>
             <div>
               <h2 id="nb-trash-title">
-                {one ? `Move “${one.name}” to the Trash?` : `Move ${items.length} items to the Trash?`}
+                {one
+                  ? t("sidebar.dialog.trashOne", { name: one.name })
+                  : t("sidebar.dialog.trashMany", { count: items.length })}
               </h2>
-              <p id="nb-trash-text">{explain}</p>
+              <p id="nb-trash-text">{explain()}</p>
               <Show when={!one}>
                 <ul class="nb-dialog-list">
                   <For each={shown}>
@@ -124,7 +128,9 @@ function ConfirmTrash(props: { items: string[] }) {
                     }}
                   </For>
                   <Show when={items.length > shown.length}>
-                    <li class="nb-dialog-more">and {items.length - shown.length} more</li>
+                    <li class="nb-dialog-more">
+                      {t("sidebar.dialog.andMore", { count: items.length - shown.length })}
+                    </li>
                   </Show>
                 </ul>
               </Show>
@@ -132,10 +138,10 @@ function ConfirmTrash(props: { items: string[] }) {
           </div>
           <footer class="nb-dialog-foot">
             <button class="btn" onClick={close}>
-              Cancel
+              {t("sidebar.dialog.cancel")}
             </button>
             <button class="btn danger" onClick={go} autofocus>
-              Move to Trash
+              {t("sidebar.dialog.moveToTrash")}
             </button>
           </footer>
         </div>
@@ -162,7 +168,13 @@ function MovePicker(props: { items: string[] }) {
   const all = (): Choice[] => {
     const here = (to: string) => items.every((r) => parentOf(r) === to);
     const blocked = (to: string) => items.some((r) => within(to, r));
-    const top: Choice = { rel: "", name: nb.book?.name ?? "Notebook", depth: 0, here: here(""), blocked: false };
+    const top: Choice = {
+      rel: "",
+      name: nb.book?.name ?? t("notebook.notebook"),
+      depth: 0,
+      here: here(""),
+      blocked: false,
+    };
     return [
       top,
       ...walk()
@@ -202,15 +214,17 @@ function MovePicker(props: { items: string[] }) {
     setActive((i + n) % n);
     list.querySelector(`#nb-move-${active()}`)?.scrollIntoView({ block: "nearest" });
   };
-  const title =
-    items.length === 1 ? `Move “${find(items[0])?.name ?? items[0]}” to…` : `Move ${items.length} items to…`;
+  const title = () =>
+    items.length === 1
+      ? t("sidebar.dialog.moveOneTo", { name: find(items[0])?.name ?? items[0] })
+      : t("sidebar.dialog.moveManyTo", { count: items.length });
   return (
     <Portal>
       <div class="modal-backdrop" onPointerDown={(e) => e.target === e.currentTarget && close()}>
-        <div class="settings nb-dialog nb-move" role="dialog" aria-modal="true" aria-label={title} ref={el}>
+        <div class="settings nb-dialog nb-move" role="dialog" aria-modal="true" aria-label={title()} ref={el}>
           <header role="none">
-            <h2>{title}</h2>
-            <button class="settings-close" onClick={close} aria-label="Close">
+            <h2>{title()}</h2>
+            <button class="settings-close" onClick={close} aria-label={t("sidebar.dialog.close")}>
               <Icon name="close" />
             </button>
           </header>
@@ -229,8 +243,8 @@ function MovePicker(props: { items: string[] }) {
             </svg>
             <input
               type="text"
-              placeholder="Find a section"
-              aria-label="Find a section"
+              placeholder={t("sidebar.dialog.findSection")}
+              aria-label={t("sidebar.dialog.findSection")}
               role="combobox"
               aria-expanded="true"
               aria-controls="nb-move-list"
@@ -251,8 +265,17 @@ function MovePicker(props: { items: string[] }) {
               }}
             />
           </div>
-          <ul class="nb-move-list" id="nb-move-list" role="listbox" aria-label="Sections" ref={list}>
-            <For each={choices()} fallback={<li class="nb-move-none">No section is called “{query().trim()}”.</li>}>
+          <ul
+            class="nb-move-list"
+            id="nb-move-list"
+            role="listbox"
+            aria-label={t("sidebar.dialog.sections")}
+            ref={list}
+          >
+            <For
+              each={choices()}
+              fallback={<li class="nb-move-none">{t("sidebar.dialog.noSection", { query: query().trim() })}</li>}
+            >
               {(c, i) => (
                 <li
                   id={`nb-move-${i()}`}
@@ -292,7 +315,9 @@ function MovePicker(props: { items: string[] }) {
                     <span class="nb-move-path">{c.rel.split("/").slice(0, -1).join(" › ")}</span>
                   </Show>
                   <Show when={c.here}>
-                    <span class="nb-move-here">{items.length === 1 ? "Here now" : "They're here"}</span>
+                    <span class="nb-move-here">
+                      {items.length === 1 ? t("sidebar.dialog.hereNow") : t("sidebar.dialog.theyreHere")}
+                    </span>
                   </Show>
                 </li>
               )}

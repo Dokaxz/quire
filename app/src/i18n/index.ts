@@ -59,21 +59,31 @@ export const systemLocale = () => matchLocale(system());
 /** For tests: what the system would say. */
 export const setSystemLanguages = (tags: readonly string[]) => setSystem(tags);
 
-/** The interface's language, a key of `catalogs`: Settings' choice, or the system's. */
-export const locale = createRoot(() =>
-  createMemo(() => {
-    const chosen = prefs.uiLang;
-    return chosen && chosen !== "system" && catalogs[chosen] ? chosen : matchLocale(system());
-  }),
-);
+let chosen: (() => string) | undefined;
 
-// the page's own language, for screen readers and hyphenation in the chrome (a document's
-// regions carry their own `lang`)
-createRoot(() =>
-  createEffect(() => {
-    if (typeof document !== "undefined") document.documentElement.lang = locale();
-  }),
-);
+/**
+ * The interface's language, a key of `catalogs`: Settings' choice, or the system's. Made at the
+ * first call, not when this module loads: settings.ts imports modules that import this one, so
+ * `prefs` may not exist yet while the modules are still loading.
+ */
+export function locale(): string {
+  if (!chosen) {
+    chosen = createRoot(() =>
+      createMemo(() => {
+        const pick = prefs.uiLang;
+        return pick && pick !== "system" && catalogs[pick] ? pick : matchLocale(system());
+      }),
+    );
+    // the page's own language, for screen readers and hyphenation in the chrome (a document's
+    // regions carry their own `lang`)
+    createRoot(() =>
+      createEffect(() => {
+        if (typeof document !== "undefined") document.documentElement.lang = locale();
+      }),
+    );
+  }
+  return chosen();
+}
 
 const plurals = new Map<string, Intl.PluralRules>();
 const numbers = new Map<string, Intl.NumberFormat>();

@@ -3,9 +3,10 @@ import { type Keys, shortcutCommand } from "./shortcuts";
 import menu from "../src-tauri/src/main.rs?raw";
 
 // The native menu's shortcuts, read from the desktop app's source so the two can't drift
-const accelerators = [...menu.matchAll(/item\(app, "([a-z_]+)", "[^"]*", Some\("([^"]+)"\)\)/g)].map(
-  ([, id, accel]) => ({ id, accel }),
-);
+const accelerators = [...menu.matchAll(/item\(app, &l, "([a-z_]+)", Some\("([^"]+)"\)\)/g)].map(([, id, accel]) => ({
+  id,
+  accel,
+}));
 
 // The editors have these; the page doesn't run them (shortcuts.ts), nor the palette's own key
 const LEFT_TO_OTHERS = new Set(["fmt_bold", "fmt_italic", "fmt_underline", "command_palette"]);

@@ -2,6 +2,7 @@
 // pass or fail (`if(…, "OK", "FAIL")`), in math or in a table cell. They are marked ✓ / ✗,
 // counted in the status bar and listed by Insert ▸ Summary of Checks.
 import { createMemo, createRoot } from "solid-js";
+import { t } from "./i18n";
 import { layout, localized, state } from "./store";
 import type { Expr, Region, RegionView } from "./types";
 
@@ -72,7 +73,9 @@ export const failing = () => checks().filter((c) => !c.pass);
 
 /** A table's name for a check in it: its caption, else its name. */
 export const tableName = (r: Region) =>
-  (r.caption ? localized(r.caption.text, state.doc.meta?.lang) : "") || (r.name as string | undefined) || "Table";
+  (r.caption ? localized(r.caption.text, state.doc.meta?.lang) : "") ||
+  (r.name as string | undefined) ||
+  t("checks.table");
 
 /** The region checks are found in, for labels. */
 export const regionOf = (id: string) => layout().byId.get(id)?.region;

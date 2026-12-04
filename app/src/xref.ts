@@ -1,6 +1,7 @@
 // Cross-references: "see Figure 2", "Table 1", "Section 2.1", "on page 4", kept current as
 // the document changes. In text they are empty links to a region, `[](#ref:<id>)`, with
 // an optional style class: `{.num}` (2.1), `{.page}` (page 4) or `{.title}` (its caption).
+import { t } from "./i18n";
 import { refLabel } from "./labels";
 import { layout, localized, state, type Placed } from "./store";
 
@@ -81,7 +82,7 @@ export function fillRefs(el: HTMLElement) {
     a.classList.toggle("xref-missing", text === null);
     a.dataset.ref = id;
     a.textContent = text ?? "missing reference";
-    a.title = text === null ? "What this pointed to was deleted" : "Click to go there";
+    a.title = text === null ? t("ref.deleted") : t("ref.goThere");
   }
 }
 

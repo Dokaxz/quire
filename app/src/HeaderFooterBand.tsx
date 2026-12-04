@@ -14,6 +14,7 @@ import {
   chip,
   chipTypedFields,
   FIELDS,
+  fieldName,
   readSlot,
   renderSlot,
   type Slot,
@@ -48,28 +49,37 @@ import {
   undo,
   undoSession,
 } from "./store";
+import { type Key, t } from "./i18n";
 
-const NAME: Record<Band, string> = { header: "Header", footer: "Footer" };
-const SLOT_NAME: Record<Slot, string> = { left: "left", center: "centre", right: "right" };
-const PLACEHOLDER: Record<Slot, string> = { left: "Left", center: "Centre", right: "Right" };
+const NAME: Record<Band, Key> = { header: "header.name.header", footer: "header.name.footer" };
+const SLOT_NAME: Record<Slot, Key> = {
+  left: "header.slotName.left",
+  center: "header.slotName.center",
+  right: "header.slotName.right",
+};
+const PLACEHOLDER: Record<Slot, Key> = {
+  left: "header.placeholder.left",
+  center: "header.placeholder.center",
+  right: "header.placeholder.right",
+};
 
-const COLORS: [string | undefined, string][] = [
-  [undefined, "Automatic"],
-  ["#1b1d22", "Black"],
-  ["#555b65", "Dark grey"],
-  ["#a9a9a9", "Light grey"],
-  ["#1d5fa8", "Blue"],
-  ["#b42318", "Red"],
-  ["#1a7f37", "Green"],
+const COLORS: [string | undefined, Key][] = [
+  [undefined, "header.colour.automatic"],
+  ["#1b1d22", "header.colour.black"],
+  ["#555b65", "header.colour.darkGrey"],
+  ["#a9a9a9", "header.colour.lightGrey"],
+  ["#1d5fa8", "header.colour.blue"],
+  ["#b42318", "header.colour.red"],
+  ["#1a7f37", "header.colour.green"],
 ];
 
 const SIZES = [6, 7, 8, 9, 10, 11, 12, 14];
 /** Rule weights offered, in points. */
-const RULES: [number, string][] = [
-  [0.25, "Hairline"],
-  [0.5, "Thin"],
-  [1, "Medium"],
-  [1.5, "Thick"],
+const RULES: [number, Key][] = [
+  [0.25, "header.rule.hairline"],
+  [0.5, "header.rule.thin"],
+  [1, "header.rule.medium"],
+  [1.5, "header.rule.thick"],
 ];
 /** Image heights offered, in mm; "Automatic" is half the band. */
 const IMAGE_HEIGHTS = [6, 9, 12, 15];
@@ -478,7 +488,7 @@ export function HeaderFooterBand(props: {
               </Show>
               <Show when={empty()}>
                 <span class="hf-hint" aria-hidden="true">
-                  Double-click to add a {props.band}
+                  {t(props.band === "header" ? "header.hint.header" : "header.hint.footer")}
                 </span>
               </Show>
             </>
@@ -533,7 +543,7 @@ function BandEditor(props: { band: Band; k: number; room: number; anchor: HTMLEl
     sel.removeAllRanges();
     sel.addRange(r);
     sync(el);
-    announce(`${FIELDS.find(([k]) => k === key)?.[1] ?? key} field inserted`);
+    announce(t("header.fieldInserted", { field: fieldName(key) }));
   }
 
   function restore(values: HeaderFooter | undefined) {
@@ -659,10 +669,20 @@ function BandEditor(props: { band: Band; k: number; room: number; anchor: HTMLEl
     <div
       class="page-hf hf-editor"
       role="group"
-      aria-label={`${NAME[props.band]}, ${scopeLabel(props.band, props.k).toLowerCase()}`}
+      aria-label={t("header.groupLabel", {
+        band: t(NAME[props.band]),
+        scope: scopeLabel(props.band, props.k).toLowerCase(),
+      })}
       style={rowStyle(props.band, props.room, content())}
     >
-      <Show when={!blank()} fallback={<span class="hf-blank">No {props.band} on the first page</span>}>
+      <Show
+        when={!blank()}
+        fallback={
+          <span class="hf-blank">
+            {t(props.band === "header" ? "header.noneOnFirst.header" : "header.noneOnFirst.footer")}
+          </span>
+        }
+      >
         <For each={SLOTS}>
           {(slot, i) => (
             <Cell slot={slot} content={content()} imageH={l().imageH} class="hf-cell">
@@ -674,9 +694,9 @@ function BandEditor(props: { band: Band; k: number; room: number; anchor: HTMLEl
                 class="hf-slot"
                 contentEditable={true}
                 role="textbox"
-                aria-label={`${NAME[props.band]} ${SLOT_NAME[slot]}`}
-                aria-placeholder={PLACEHOLDER[slot]}
-                data-placeholder={PLACEHOLDER[slot]}
+                aria-label={t("header.slotLabel", { band: t(NAME[props.band]), slot: t(SLOT_NAME[slot]) })}
+                aria-placeholder={t(PLACEHOLDER[slot])}
+                data-placeholder={t(PLACEHOLDER[slot])}
                 spellcheck={false}
                 onKeyDown={onKeyDown}
                 onBeforeInput={onBeforeInput}
@@ -781,7 +801,7 @@ function Toolbar(props: { anchor: HTMLElement }) {
       const src = await pickAsset();
       if (!src) return;
       setImage(at.band, at.page, { src, slot });
-      announce("Image added");
+      announce(t("header.imageAdded"));
     } catch (e) {
       flash(String(e instanceof Error ? e.message : e));
     }
@@ -809,7 +829,7 @@ function Toolbar(props: { anchor: HTMLElement }) {
         class="hf-toolbar"
         classList={{ up: pos().up }}
         role="toolbar"
-        aria-label={`${NAME[band()]} tools`}
+        aria-label={t(band() === "header" ? "header.tools.header" : "header.tools.footer")}
         style={{
           left: `${pos().left}px`,
           top: `${pos().top}px`,
@@ -825,13 +845,13 @@ function Toolbar(props: { anchor: HTMLElement }) {
         }}
       >
         <span class="hf-scope">
-          <span class="hf-scope-band">{NAME[band()]}</span>
+          <span class="hf-scope-band">{t(NAME[band()])}</span>
           <span class="hf-scope-pages">{scopeLabel(band(), now().page)}</span>
         </span>
         <span class="hf-sep" aria-hidden="true" />
         <Dropdown
-          title="Insert a field"
-          name="Insert field"
+          title={t("header.insertField")}
+          name={t("header.insertFieldName")}
           kind="menu"
           class="hf-fields"
           disabled={blank()}
@@ -840,7 +860,7 @@ function Toolbar(props: { anchor: HTMLElement }) {
               <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
                 <path d="M6 2v8M2 6h8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
               </svg>
-              <span>Field</span>
+              <span>{t("header.field")}</span>
             </>
           }
         >
@@ -855,7 +875,7 @@ function Toolbar(props: { anchor: HTMLElement }) {
                     editor?.insertField(key);
                   }}
                 >
-                  <span>{name}</span>
+                  <span>{t(name)}</span>
                   <span class="hf-field-value">{preview(key) || "—"}</span>
                 </button>
               )}
@@ -865,12 +885,7 @@ function Toolbar(props: { anchor: HTMLElement }) {
         <Show
           when={image()}
           fallback={
-            <button
-              class="fb-btn hf-text-btn"
-              disabled={blank()}
-              title="Add an image, such as a logo"
-              onClick={addImage}
-            >
+            <button class="fb-btn hf-text-btn" disabled={blank()} title={t("header.addImage")} onClick={addImage}>
               <svg width="13" height="13" viewBox="0 0 13 13" aria-hidden="true">
                 <rect
                   x="1.5"
@@ -884,13 +899,13 @@ function Toolbar(props: { anchor: HTMLElement }) {
                 />
                 <path d="M2.5 10l3-3.2 2 2 1.4-1.4 2 2.2" fill="none" stroke="currentColor" stroke-width="1.2" />
               </svg>
-              <span>Image…</span>
+              <span>{t("header.imageButton")}</span>
             </button>
           }
         >
           <Dropdown
-            title="Image"
-            name="Image"
+            title={t("header.image")}
+            name={t("header.image")}
             kind="menu"
             label={
               <span class="hf-thumb">
@@ -906,7 +921,7 @@ function Toolbar(props: { anchor: HTMLElement }) {
                   {(s) =>
                     radio(
                       (image()?.slot ?? "left") === s,
-                      `${PLACEHOLDER[s]}`,
+                      t(PLACEHOLDER[s]),
                       () => setImage(band(), now().page, { ...image()!, slot: s }),
                       close,
                     )
@@ -915,7 +930,7 @@ function Toolbar(props: { anchor: HTMLElement }) {
                 <div class="hf-menu-sep" role="separator" />
                 {radio(
                   image()?.height === undefined,
-                  "Fit the band",
+                  t("header.fitBand"),
                   () => setImage(band(), now().page, { src: image()!.src, slot: image()!.slot }),
                   close,
                 )}
@@ -923,7 +938,7 @@ function Toolbar(props: { anchor: HTMLElement }) {
                   {(mm) =>
                     radio(
                       image()?.height !== undefined && Math.round(toPx(image()!.height, 0) / PX_PER_MM) === mm,
-                      `${mm} mm high`,
+                      t("header.imageHeight", { mm }),
                       () => setImage(band(), now().page, { ...image()!, height: `${mm}mm` }),
                       close,
                     )
@@ -938,7 +953,7 @@ function Toolbar(props: { anchor: HTMLElement }) {
                     void addImage();
                   }}
                 >
-                  Replace Image…
+                  {t("header.replaceImage")}
                 </button>
                 <button
                   class="fb-item"
@@ -946,10 +961,10 @@ function Toolbar(props: { anchor: HTMLElement }) {
                   onClick={() => {
                     close();
                     setImage(band(), now().page, undefined);
-                    announce("Image removed");
+                    announce(t("header.imageRemoved"));
                   }}
                 >
-                  Remove Image
+                  {t("header.removeImage")}
                 </button>
               </>
             )}
@@ -957,17 +972,17 @@ function Toolbar(props: { anchor: HTMLElement }) {
         </Show>
         <span class="hf-sep" aria-hidden="true" />
         <Dropdown
-          title={`${NAME[band()]} text size`}
-          name={`Text size ${hf()?.size ?? HF_DEFAULT_SIZE} pt`}
+          title={t(band() === "header" ? "header.textSize.header" : "header.textSize.footer")}
+          name={t("header.textSizeNamed", { size: hf()?.size ?? HF_DEFAULT_SIZE })}
           kind="menu"
-          label={<span class="fb-num">{hf()?.size ?? HF_DEFAULT_SIZE} pt</span>}
+          label={<span class="fb-num">{t("format.points", { size: hf()?.size ?? HF_DEFAULT_SIZE })}</span>}
         >
           {(close) => (
             <For each={SIZES}>
               {(sz) =>
                 radio(
                   (hf()?.size ?? HF_DEFAULT_SIZE) === sz,
-                  `${sz} pt`,
+                  t("format.points", { size: sz }),
                   () => change(band(), (h) => (h.size = sz === HF_DEFAULT_SIZE ? undefined : sz)),
                   close,
                 )
@@ -976,15 +991,15 @@ function Toolbar(props: { anchor: HTMLElement }) {
           )}
         </Dropdown>
         <Btn
-          title="Bold"
+          title={t("header.bold")}
           active={!!hf()?.bold}
           onClick={() => change(band(), (h) => (h.bold = h.bold ? undefined : true))}
         >
           <b>B</b>
         </Btn>
         <Dropdown
-          title={`${NAME[band()]} colour`}
-          name={`${NAME[band()]} colour`}
+          title={t(band() === "header" ? "header.bandColour.header" : "header.bandColour.footer")}
+          name={t(band() === "header" ? "header.bandColour.header" : "header.bandColour.footer")}
           kind="menu"
           label={<span class="fb-swatch" style={{ background: color() ?? HF_DEFAULT_COLOR }} />}
         >
@@ -995,9 +1010,9 @@ function Toolbar(props: { anchor: HTMLElement }) {
                   <button
                     class="fb-swatch big"
                     style={{ background: c ?? HF_DEFAULT_COLOR }}
-                    title={name}
+                    title={t(name)}
                     role="menuitemradio"
-                    aria-label={name}
+                    aria-label={t(name)}
                     aria-checked={color() === c}
                     onClick={() => {
                       close();
@@ -1010,8 +1025,8 @@ function Toolbar(props: { anchor: HTMLElement }) {
           )}
         </Dropdown>
         <Dropdown
-          title={band() === "header" ? "Line under the header" : "Line over the footer"}
-          name={band() === "header" ? "Line under the header" : "Line over the footer"}
+          title={t(band() === "header" ? "header.line.header" : "header.line.footer")}
+          name={t(band() === "header" ? "header.line.header" : "header.line.footer")}
           kind="menu"
           label={
             <svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true">
@@ -1028,12 +1043,12 @@ function Toolbar(props: { anchor: HTMLElement }) {
         >
           {(close) => (
             <>
-              {radio(!hf()?.rule, "No line", () => change(band(), (h) => delete h.rule), close)}
+              {radio(!hf()?.rule, t("header.noLine"), () => change(band(), (h) => delete h.rule), close)}
               <For each={RULES}>
                 {([pt, name]) =>
                   radio(
                     !!hf()?.rule && ptOf(hf()?.rule?.width) === pt,
-                    `${name}, ${pt} pt`,
+                    t("header.ruleOption", { name: t(name), pt }),
                     () =>
                       change(band(), (h) => {
                         h.rule = { ...h.rule };
@@ -1045,15 +1060,17 @@ function Toolbar(props: { anchor: HTMLElement }) {
                 }
               </For>
               <div class="hf-menu-sep" role="separator" />
-              <div class="fb-swatches hf-swatches" role="group" aria-label="Line colour">
+              <div class="fb-swatches hf-swatches" role="group" aria-label={t("header.lineColour")}>
                 <For each={COLORS}>
                   {([c, name]) => (
                     <button
                       class="fb-swatch big"
                       style={{ background: c ?? color() ?? HF_DEFAULT_COLOR }}
-                      title={c ? name : "Same as the text"}
+                      title={c ? t(name) : t("header.sameAsText")}
                       role="menuitemradio"
-                      aria-label={c ? `Line ${name.toLowerCase()}` : "Line the same colour as the text"}
+                      aria-label={
+                        c ? t("header.lineColourNamed", { colour: t(name).toLowerCase() }) : t("header.lineSameColour")
+                      }
                       aria-checked={!!hf()?.rule && hf()?.rule?.color === c}
                       onClick={() => {
                         close();
@@ -1078,7 +1095,7 @@ function Toolbar(props: { anchor: HTMLElement }) {
               checked={firstDiffers(band())}
               onChange={(e) => setFirstPageDiffers(band(), e.currentTarget.checked)}
             />
-            Different first page
+            {t("header.differentFirst")}
           </label>
           <label class="hf-check">
             <input
@@ -1086,11 +1103,11 @@ function Toolbar(props: { anchor: HTMLElement }) {
               checked={oddEven(band())}
               onChange={(e) => setOddEven(band(), e.currentTarget.checked)}
             />
-            Different odd and even pages
+            {t("header.differentOddEven")}
           </label>
           <span class="hf-sep" aria-hidden="true" />
           <button class="hf-done" onClick={() => endHeaderFooter()}>
-            Done
+            {t("header.done")}
           </button>
         </span>
       </div>

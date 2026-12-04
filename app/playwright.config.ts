@@ -12,7 +12,8 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["github"], ["list"]] : "list",
-  use: { baseURL: `http://localhost:${uiPort}`, trace: "retain-on-failure" },
+  // English, whatever the machine: tests find controls by their English names (src/i18n)
+  use: { baseURL: `http://localhost:${uiPort}`, trace: "retain-on-failure", locale: "en-US" },
   projects: [
     { name: "webkit", use: { ...devices["Desktop Safari"] }, testIgnore: "web.spec.ts" },
     {

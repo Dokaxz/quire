@@ -11,14 +11,22 @@ import { editTableAt } from "./TableEditor";
 import { prefs } from "./settings";
 import { isMac } from "./api";
 import { createEffect, createSignal, on, onCleanup, untrack } from "solid-js";
-import { announceFirst, completionKey, hideCompletions, type Item, openList, showCompletions } from "./Completion";
+import {
+  announceFirst,
+  completionKey,
+  hideCompletions,
+  type Item,
+  kindWord,
+  openList,
+  showCompletions,
+} from "./Completion";
+import { t } from "./i18n";
 import { nameHtml, prettyValue } from "./math";
 import { announce } from "./a11y";
 import {
   cycleOrder,
   currentMeaning,
   forgetMeanings,
-  KIND_WORD,
   knownMeanings,
   knownShowIn,
   knownUnitMeanings,
@@ -362,7 +370,7 @@ export function MathEditor(props: { r: Region; line?: MathLine }) {
       kind: c.kind,
       // a unit only ever written quoted shows its quote
       html: `${c.quotedOnly ? "'" : ""}${nameHtml(c.name, c.kind)}`,
-      speak: `${c.name}, ${KIND_WORD[c.kind]}, ${about}`,
+      speak: `${c.name}, ${kindWord(c.kind)}, ${about}`,
     };
   };
 
@@ -411,7 +419,7 @@ export function MathEditor(props: { r: Region; line?: MathLine }) {
       const same = items.length === 1 && items[0].insert === value.slice(here.from, here.to);
       if (!items.length || (!asked && same)) {
         if (openList()?.list === "names") hideCompletions();
-        if (toSay) announce(`Nothing named ${prefix || "here"}`);
+        if (toSay) announce(prefix ? t("math.nothingNamed", { name: prefix }) : t("math.nothingHere"));
         toSay = false;
         return;
       }
@@ -435,18 +443,20 @@ export function MathEditor(props: { r: Region; line?: MathLine }) {
     const value = input.value;
     const caret = input.selectionStart ?? 0;
     const span = input.selectionStart === input.selectionEnd ? nameSpan(value, caret) : null;
-    if (!span) return announce("No name at the caret");
+    if (!span) return announce(t("math.noNameAtCaret"));
     const order = cycleOrder(await meanings(viewId, span.name), span.name);
     if (input.value !== value || state.editing !== owner) return;
     if (order.length < 2) {
       const only = order[0];
       return announce(
-        only ? `${span.name} is only a ${KIND_WORD[only.kind]} here` : `${span.name} has no other meaning here`,
+        only
+          ? t("math.onlyMeaning", { name: span.name, kind: kindWord(only.kind) })
+          : t("math.noOtherMeaning", { name: span.name }),
       );
     }
     const next = order[(currentMeaning(order, span, value) + 1) % order.length];
     rewrite(span.from, span.to, next.insert);
-    announce(`${next.name}, ${KIND_WORD[next.kind]}, ${prettyValue(next.preview)}`);
+    announce(`${next.name}, ${kindWord(next.kind)}, ${prettyValue(next.preview)}`);
   };
 
   // after `=`, the units the result can be shown in, each with the result in it (SMath's
@@ -677,7 +687,7 @@ export function MathEditor(props: { r: Region; line?: MathLine }) {
     <input
       ref={input}
       class="math-input"
-      aria-label="Math"
+      aria-label={t("math.math")}
       value={initial}
       spellcheck={false}
       autocomplete="off"

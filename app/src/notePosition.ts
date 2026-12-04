@@ -2,16 +2,25 @@
 // Set from the Inspector or the right-click menu, or by dragging the note, which snaps to the
 // side nearest the pointer. The formula stays where it is on the page either way (#167).
 import { announce } from "./a11y";
+import { t } from "./i18n";
 import { commitEditing, findDraft, layout, mutate, setState, state, updateRegion } from "./store";
 
 export type NoteSide = "right" | "left" | "above" | "below";
 
-export const NOTE_SIDES: [NoteSide, string][] = [
-  ["right", "Right"],
-  ["left", "Left"],
-  ["above", "Above"],
-  ["below", "Below"],
-];
+const SIDES: NoteSide[] = ["right", "left", "above", "below"];
+
+/** The sides with their names in the interface's language, read when they are shown. */
+export const noteSides = (): [NoteSide, string][] => SIDES.map((s) => [s, t(`notebook.noteSide.${s}`)]);
+
+/**
+ * The same as a constant: each name is read from the catalog when it is used, so a menu or
+ * select built from it shows the current language.
+ */
+export const NOTE_SIDES: [NoteSide, string][] = SIDES.map((s) => {
+  const entry = [s, ""] as [NoteSide, string];
+  Object.defineProperty(entry, 1, { get: () => t(`notebook.noteSide.${s}`), enumerable: true });
+  return entry;
+});
 
 /** The side a region's note is on; anything unknown reads as the default. */
 export function noteSide(position: string | undefined): NoteSide {
@@ -46,7 +55,7 @@ export function setNotePosition(id: string, side: NoteSide) {
         if (r?.at) r.at = [Math.round(r.at[0] + dx), Math.round(r.at[1] + dy)];
       }, false);
   }
-  announce(`Note ${side === "right" || side === "left" ? `on the ${side}` : side}`);
+  announce(t(`notebook.noteSide.announce.${side}`));
 }
 
 /** The side of the formula a point is nearest to, measured in half-sizes so wide formulas work too. */

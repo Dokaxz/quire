@@ -1,5 +1,6 @@
 import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
 import { arrowFocus, fromKeyboard } from "./a11y";
+import { t } from "./i18n";
 import { Icon } from "./icons";
 import { closeMenu, type MenuItem, type MenuItems, menu } from "./menu";
 
@@ -30,7 +31,7 @@ function Row(props: { item: MenuItem; gutter: boolean; open?: boolean; onClick: 
       </Show>
       <span class="cm-label">
         <Show when={item().status !== undefined}>
-          <span class="sr-only">{item().status ? "Passes: " : "Fails: "}</span>
+          <span class="sr-only">{item().status ? t("menu.passes") : t("menu.fails")}</span>
         </Show>
         {item().label}
       </span>

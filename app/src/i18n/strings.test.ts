@@ -38,7 +38,8 @@ const FIELDS = new Set(["label", "title", "hint", "placeholder", "detail", "desc
 /** Calls that show or speak their first argument. */
 const CALLS = new Set(["flash", "announce", "spoken", "spokenNow", "setStatus"]);
 
-const words = (s: string) => /\p{Ll}{2,}/u.test(s);
+/** Text with a word in it; not a catalog key such as `menu.copy`. */
+const words = (s: string) => /\p{Ll}{2,}/u.test(s) && !/^[a-z]\w*(\.\w+)+$/.test(s);
 
 type Node = { type: string; loc?: { start: { line: number } }; [k: string]: unknown };
 
