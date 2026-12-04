@@ -133,13 +133,14 @@ jobs:
       # bus, GTK and WebKit wait for D-Bus calls to time out (30 s per launch), and the export
       # sometimes outran its watchdog (#59). One app at a time: several WebKitGTK instances
       # starting together under one virtual display time out (#93). Blocking on main only; on a
-      # pull request a failure still shows, as a warning and in the run's summary
+      # pull request a failure still shows, as a warning and in the run's summary. --nocapture keeps
+      # what the tests print, such as the fonts each PDF embeds and their sizes
       - name: Export a PDF (Linux)
         id: export
         continue-on-error: ${{ github.event_name == 'pull_request' }}
         run: |
           grep -m1 'model name' /proc/cpuinfo || true
-          dbus-run-session -- xvfb-run -a cargo test -p quire-app --features tauri/custom-protocol --locked -- --ignored --test-threads=1
+          dbus-run-session -- xvfb-run -a cargo test -p quire-app --features tauri/custom-protocol --locked -- --ignored --test-threads=1 --nocapture
       - name: Report a failed PDF export
         if: steps.export.outcome == 'failure'
         run: |
