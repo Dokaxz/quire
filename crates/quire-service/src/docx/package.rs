@@ -56,8 +56,13 @@ pub(crate) fn typeset_heading_scale(level: impl Into<usize>) -> f64 {
 /// typography's line spacing, heading scale and caption face.
 fn styles_xml(font: &str, size: u32, typeset: bool) -> String {
     let font = esc(font);
-    // CSS line-height 1.3 over Cambria's own line height (1.17 em); before, 1.12 over Arial's
-    let line = if typeset { 266 } else { 269 };
+    // CSS line-height 1.3 over Cambria's own line height (1.17 em), or Calibri's (1.22 em) for
+    // the sans; before, 1.12 over Arial's
+    let line = match (typeset, font.as_ref()) {
+        (true, super::SANS_FONT) => 256,
+        (true, _) => 266,
+        _ => 269,
+    };
     let mut s = format!(
         "{XML_DECL}<w:styles {}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=\"{font}\" w:hAnsi=\"{font}\" w:eastAsia=\"{font}\" w:cs=\"{font}\"/><w:sz w:val=\"{size}\"/><w:szCs w:val=\"{size}\"/><w:lang w:val=\"en-GB\"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after=\"0\" w:line=\"{line}\" w:lineRule=\"auto\"/></w:pPr></w:pPrDefault></w:docDefaults>",
         super::package::NAMESPACES
@@ -293,6 +298,7 @@ pub(super) fn assemble(w: &mut Writer, body: String) -> Result<Vec<u8>> {
         .and_then(|s| s.get("body"))
         .and_then(|b| b.get("font"))
         .and_then(Json::as_str)
+        .map(super::word_font)
         .unwrap_or(if w.typeset { TYPESET_FONT } else { DEFAULT_FONT })
         .to_string();
     doc_rels.push(Rel {

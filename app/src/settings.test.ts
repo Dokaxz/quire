@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parsePrefs } from "./settings";
+import { parsePrefs, resetPrefs, setPref, withDefaults } from "./settings";
+import type { Doc } from "./types";
 
 describe("math editor preference", () => {
   it("is in place for a fresh install", () => {
@@ -26,5 +27,28 @@ describe("math editor preference", () => {
   it("ignores a value it doesn't know and unreadable storage", () => {
     expect(parsePrefs(JSON.stringify({ mathEditor: "other" })).mathEditor).toBe("inPlace");
     expect(parsePrefs("{not json").mathEditor).toBe("inPlace");
+  });
+});
+
+describe("new documents' font", () => {
+  const blank: Doc = { format: "quire/1", styles: { typography: 2 }, regions: [] };
+
+  it("reads the text font stored before the picker, as it was typed", () => {
+    expect(parsePrefs(JSON.stringify({ font: "Arial" })).font).toBe("Arial");
+    expect(parsePrefs("{}").font).toBe("");
+  });
+
+  it("writes the preset's font into new documents, and the default face as nothing", () => {
+    setPref("font", "Quire Sans");
+    expect(withDefaults(blank).styles).toEqual({ typography: 2, body: { font: "Quire Sans" } });
+    setPref("font", "Calibri");
+    setPref("size", 11);
+    expect(withDefaults(blank).styles).toEqual({ typography: 2, body: { font: "Calibri", size: 11 } });
+    // "Quire Text", typed in the old field, is the default
+    setPref("font", "Quire Text");
+    setPref("size", 0);
+    expect(withDefaults(blank).styles).toEqual({ typography: 2 });
+    resetPrefs();
+    expect(withDefaults(blank).styles).toEqual({ typography: 2 });
   });
 });

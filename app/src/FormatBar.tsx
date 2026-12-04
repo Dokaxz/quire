@@ -26,6 +26,7 @@ import {
   type BlockStyle,
   commands,
   currentAlign,
+  currentFont,
   currentLink,
   currentMarkAttr,
   currentStyle,
@@ -47,6 +48,7 @@ import {
 } from "./store";
 import { STRUCTURES, SYMBOLS, type Sym } from "./symbols";
 import { Chevron, Icon } from "./icons";
+import { fontStack, PRESETS, presetOf, SERIF_FONT } from "./typography";
 
 // never steal focus from the editor, except to type into a field (the link address)
 const keep = (e: MouseEvent) => {
@@ -448,6 +450,7 @@ function TextGroup() {
           </div>
         )}
       </Dropdown>
+      <FontMenu />
       <Dropdown
         title="Font size"
         name={`Font size${currentMarkAttr("size") ? `: ${currentMarkAttr("size")} pt` : ""}`}
@@ -487,6 +490,120 @@ function TextGroup() {
         )}
       </Dropdown>
     </div>
+  );
+}
+
+/** A family as the Font menu names it: the presets by their short names, a system font by its own. */
+const fontLabel = (font: string | null) => {
+  const p = font ? PRESETS.find((q) => q.id === presetOf(font)) : undefined;
+  return !font ? "Font" : p && p.id !== "custom" ? p.label.replace(/ \(.*\)$/, "") : font;
+};
+
+/**
+ * Font: the selected words as a span, or with only a caret the paragraph, in a bundled face or a
+ * system font typed by name (typography.ts `PRESETS`); Document font removes it.
+ */
+function FontMenu() {
+  const [custom, setCustom] = createSignal("");
+  // Custom… shows a field for the family's name
+  const [typing, setTyping] = createSignal(false);
+  let field: HTMLInputElement | undefined;
+  const font = () => currentFont();
+  const pick = (close: () => void, f: string | null) => {
+    close();
+    void applyText(commands.font(f));
+  };
+  return (
+    <Dropdown
+      title="Font"
+      name={`Font${font() ? `: ${fontLabel(font())}` : ""}`}
+      kind="menu"
+      class="fb-font-pop"
+      onOpen={() => {
+        setTyping(false);
+        setCustom(presetOf(font()) === "custom" ? (font() ?? "") : "");
+      }}
+      label={
+        <span class="fb-font" style={{ "font-family": font() ? fontStack(font()!) : undefined }}>
+          {fontLabel(font())}
+        </span>
+      }
+    >
+      {(close) => (
+        <>
+          <button
+            class="fb-item"
+            classList={{ on: !font() }}
+            role="menuitemradio"
+            aria-checked={!font()}
+            onClick={() => pick(close, null)}
+          >
+            Document font
+          </button>
+          <For each={PRESETS.filter((p) => p.id !== "custom")}>
+            {(p) => {
+              const name = p.font ?? SERIF_FONT;
+              return (
+                <button
+                  class="fb-item"
+                  classList={{ on: font() === name }}
+                  role="menuitemradio"
+                  aria-checked={font() === name}
+                  style={{ "font-family": fontStack(name) }}
+                  onClick={() => pick(close, name)}
+                >
+                  {p.label}
+                </button>
+              );
+            }}
+          </For>
+          <button
+            class="fb-item"
+            classList={{ on: presetOf(font()) === "custom" }}
+            role="menuitemradio"
+            aria-checked={presetOf(font()) === "custom"}
+            aria-expanded={typing()}
+            onClick={() => {
+              setTyping(true);
+              requestAnimationFrame(() => field?.select());
+            }}
+          >
+            {presetOf(font()) === "custom" ? `Custom: ${font()}` : "Custom…"}
+          </button>
+          <Show when={typing()}>
+            <form
+              class="fb-font-custom"
+              role="group"
+              aria-label="Custom font"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const f = custom().trim();
+                if (f) pick(close, presetOf(f) === "serif" ? SERIF_FONT : f);
+              }}
+            >
+              <input
+                ref={field}
+                type="text"
+                aria-label="Font family"
+                placeholder="Arial"
+                spellcheck={false}
+                value={custom()}
+                style={{ "font-family": custom().trim() ? fontStack(custom()) : undefined }}
+                onInput={(e) => setCustom(e.currentTarget.value)}
+                // the arrows move the caret here, not between the menu's items
+                onKeyDown={(e) =>
+                  ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key) &&
+                  e.stopPropagation()
+                }
+              />
+              <button type="submit" class="fb-item" disabled={!custom().trim()}>
+                Apply
+              </button>
+            </form>
+          </Show>
+        </>
+      )}
+    </Dropdown>
   );
 }
 

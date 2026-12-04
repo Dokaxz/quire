@@ -81,3 +81,144 @@ test("a document saved before typeset defaults keeps its look", async ({ page })
   expect(f.heading.size).toBeCloseTo(f.text.size, 1);
   expect(f.title.size).toBeCloseTo(f.text.size * 1.8, 1);
 });
+
+// capitals: Quire Sans sets them 14 % narrower than Quire Text (lower case only 1 %), so the two
+// faces wrap this in clearly different numbers of lines
+const LONG =
+  "SIMPLY SUPPORTED STEEL BEAM UNDER A UNIFORM LOAD, CHECKED TO EN 1993-1-1 WITH THE RECOMMENDED " +
+  "NATIONAL VALUES. THE COMPRESSION FLANGE IS RESTRAINED BY THE FLOOR, SO LATERAL-TORSIONAL " +
+  "BUCKLING DOES NOT GOVERN THE DESIGN OF THE MEMBER.";
+
+/** A typeset report with one of each part the document's face reaches, in the page view. */
+function report(styles: Record<string, unknown> = {}) {
+  const dir = join(mkdtempSync(join(tmpdir(), "quire-fonts-")), "Fonts.quire");
+  mkdirSync(dir);
+  const doc = {
+    format: "quire/1",
+    meta: { title: "Fonts" },
+    styles: { typography: 2, ...styles },
+    page: { view: "pages", paper: "A4", header: { left: "{title}", right: "Page {page}" } },
+    regions: [
+      // narrow, so the faces wrap it in clearly different numbers of lines; the text under it
+      // starts just below it, where a taller paragraph pushes it down
+      { id: "par", kind: "text", at: [0, 0], width: 200, text: `${LONG} ${LONG}` },
+      { id: "nxt", kind: "text", at: [0, 420], text: "Below the paragraph." },
+      { id: "mth", kind: "math", at: [300, 0], expr: "L := 7 m", note: "span" },
+      {
+        id: "tbl",
+        kind: "table",
+        at: [300, 60],
+        header: { row: true },
+        rows: [
+          ["Load", "Value"],
+          ["Dead", "4.5 kN/m"],
+        ],
+        caption: { text: "Design loads", position: "above" },
+      },
+    ],
+  };
+  writeFileSync(join(dir, "document.json"), JSON.stringify(doc));
+  return dir;
+}
+
+/** The computed families of each part of the page, and where the paragraph and the text below it sit. */
+async function parts(page: Page) {
+  return page.evaluate(() => {
+    const family = (sel: string) => {
+      const el = document.querySelector(sel);
+      if (!el) throw new Error(`no ${sel}`);
+      return getComputedStyle(el).fontFamily;
+    };
+    const box = (id: string) =>
+      (document.querySelector(`[data-region="${id}"]`) as HTMLElement).getBoundingClientRect();
+    return {
+      text: family('[data-region="par"] .text-body p'),
+      note: family('[data-region="mth"] .note'),
+      caption: family('[data-region="tbl"] .caption'),
+      sheet: family('[data-region="tbl"] .sheet'),
+      header: family(".page-hf"),
+      math: family('[data-region="mth"] math'),
+      par: box("par"),
+      next: box("nxt"),
+    };
+  });
+}
+
+const doc = (page: Page) =>
+  page.evaluate(
+    () =>
+      (window as unknown as { __quire: { state: { doc: { styles?: Record<string, unknown> } } } }).__quire.state.doc,
+  );
+
+test("Document Settings switches the whole page to the sans, and the page lays out again", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 1200 });
+  await page.goto(`/?open=${encodeURIComponent(report())}`);
+  await expect(page.locator('[data-region="mth"] .note')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const before = await parts(page);
+  for (const f of [before.text, before.note, before.caption, before.sheet, before.header])
+    expect(f).toMatch(/^"?Quire Text"?,/);
+
+  // right-click the paper away from the regions: Document Settings…
+  const sheet = (await page.locator(".sheet").first().boundingBox())!;
+  await page.mouse.click(sheet.x + sheet.width / 2, sheet.y + sheet.height - 150, { button: "right" });
+  await page.getByRole("menuitem", { name: "Document Settings…" }).click();
+  const font = page.getByRole("combobox", { name: "Font", exact: true });
+  await expect(font).toHaveValue("serif");
+  await font.selectOption("sans");
+
+  await expect.poll(async () => (await parts(page)).text).toMatch(/^"?Quire Sans"?,/);
+  await page.evaluate(() => document.fonts.ready);
+  expect(await page.evaluate(() => document.fonts.check('10pt "Quire Sans"'))).toBe(true);
+  const after = await parts(page);
+  for (const f of [after.text, after.note, after.caption, after.sheet, after.header])
+    expect(f).toMatch(/^"?Quire Sans"?, "?Quire Math"?/);
+  // the math stays Quire Math, whose x-height the sans shares within 3 %
+  expect(after.math).toMatch(/^"?Quire Math"?,/);
+  expect((await doc(page)).styles).toEqual({ typography: 2, body: { font: "Quire Sans" } });
+
+  // the sans's narrower capitals wrap the paragraph in fewer lines
+  const gap = (p: Awaited<ReturnType<typeof parts>>) => Math.round(p.next.top - p.par.bottom);
+  await expect.poll(async () => (await parts(page)).par.height).toBeLessThan(before.par.height - 10);
+  const sans = await parts(page);
+  expect(gap(sans)).toBeGreaterThanOrEqual(0);
+
+  // a larger size, then the wider serif: each time the paragraph grows, it is measured again and
+  // the text under it moves down to stay clear of it
+  const size = page.getByRole("spinbutton", { name: "Size (pt)" });
+  await size.fill("14");
+  await size.press("Enter");
+  await expect.poll(async () => (await parts(page)).par.height).toBeGreaterThan(sans.par.height * 1.25);
+  await expect.poll(async () => gap(await parts(page))).toBeGreaterThanOrEqual(0);
+  // pushed: the paragraph now reaches past where the text under it was
+  expect((await parts(page)).par.bottom).toBeGreaterThan(before.next.top);
+  expect((await doc(page)).styles).toEqual({ typography: 2, body: { font: "Quire Sans", size: 14 } });
+  await size.fill("");
+  await size.press("Enter");
+  await expect.poll(async () => Math.round((await parts(page)).par.height)).toBe(Math.round(sans.par.height));
+
+  // back to the serif, stored as nothing, as before the font was chosen
+  await font.selectOption("serif");
+  await expect.poll(async () => (await parts(page)).text).toMatch(/^"?Quire Text"?,/);
+  await expect.poll(async () => Math.round((await parts(page)).par.height)).toBe(Math.round(before.par.height));
+  await expect.poll(async () => gap(await parts(page))).toBeGreaterThanOrEqual(0);
+  expect((await doc(page)).styles).toEqual({ typography: 2 });
+});
+
+test("a custom font is typed by name, and the bundled faces stand in where it is missing", async ({ page }) => {
+  await page.goto(`/?open=${encodeURIComponent(report())}`);
+  await expect(page.locator('[data-region="mth"] .note')).toBeVisible();
+  await page.evaluate(() =>
+    (window as unknown as { __quire: { runCommand: (id: string) => void } }).__quire.runCommand("document_settings"),
+  );
+  await page.getByRole("combobox", { name: "Font", exact: true }).selectOption("custom");
+  const family = page.getByRole("textbox", { name: "Font family" });
+  await expect(family).toHaveValue("");
+  await family.fill("No Such Font");
+  await family.press("Enter");
+  await expect
+    .poll(async () => (await parts(page)).note)
+    .toMatch(/^"?No Such Font"?, "?Quire Text"?, "?Quire Math"?, serif$/);
+  expect((await doc(page)).styles).toEqual({ typography: 2, body: { font: "No Such Font" } });
+  await expect(page.getByRole("combobox", { name: "Font", exact: true })).toHaveValue("custom");
+});

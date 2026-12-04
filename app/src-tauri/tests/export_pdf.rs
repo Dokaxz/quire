@@ -350,3 +350,245 @@ fn the_pdf_is_printed_at_the_page_views_size() -> TestResult {
     assert!(lowest < margin + 40.0, "the lowest text on page 1 is {lowest:.1} pt from the foot");
     Ok(())
 }
+
+/// Every font the PDF embeds: its name (without the subset tag), its subtype, the kind of font
+/// file (FontFile2 is TrueType outlines) and that file's size in bytes. Printed as `pdffonts` would.
+fn fonts(doc: &Document) -> TestResult<Vec<(String, String, String, usize)>> {
+    let mut found = Vec::new();
+    for dict in font_dicts(doc) {
+        let subtype = String::from_utf8_lossy(dict.get(b"Subtype").and_then(Object::as_name).unwrap_or(b"?"))
+            .into_owned();
+        // a composite (Type0) font keeps its descriptor on its descendant
+        let descendant = dict
+            .get(b"DescendantFonts")
+            .and_then(Object::as_array)
+            .ok()
+            .and_then(|a| a.first())
+            .and_then(|o| doc.dereference(o).ok())
+            .and_then(|(_, o)| o.as_dict().ok());
+        let descriptor = descendant
+            .unwrap_or(dict)
+            .get(b"FontDescriptor")
+            .ok()
+            .and_then(|o| doc.dereference(o).ok())
+            .and_then(|(_, o)| o.as_dict().ok());
+        // a Type 3 font has no BaseFont: its descriptor, if it has one, names the face it was drawn from
+        let name = |d: &Dictionary, key: &[u8]| {
+            d.get(key).and_then(Object::as_name).map(|n| String::from_utf8_lossy(n).into_owned()).ok()
+        };
+        let Some(base) = name(dict, b"BaseFont").or_else(|| descriptor.and_then(|d| name(d, b"FontName")))
+        else {
+            found.push(("(unnamed)".into(), subtype, "none".into(), 0));
+            continue;
+        };
+        let mut file = ("none".to_string(), 0);
+        for kind in [b"FontFile2".as_slice(), b"FontFile3", b"FontFile"] {
+            if let Some(stream) = descriptor
+                .and_then(|d| d.get(kind).ok())
+                .and_then(|o| doc.dereference(o).ok())
+                .and_then(|(_, o)| o.as_stream().ok())
+            {
+                let len = stream.decompressed_content().map(|c| c.len()).unwrap_or(stream.content.len());
+                file = (String::from_utf8_lossy(kind).into_owned(), len);
+            }
+        }
+        // a Type 3 font carries its glyphs as content streams: their size is what it adds
+        if let Some(procs) = dict.get(b"CharProcs").ok().and_then(|p| dict_of(doc, p)) {
+            let len = procs
+                .iter()
+                .filter_map(|(_, o)| doc.dereference(o).ok()?.1.as_stream().ok())
+                .map(|s| s.decompressed_content().map(|c| c.len()).unwrap_or(s.content.len()))
+                .sum();
+            file = ("CharProcs".to_string(), len);
+        }
+        let base = base.split_once('+').map_or(base.as_str(), |(_, n)| n).to_string();
+        found.push((base, subtype, file.0, file.1));
+    }
+    found.sort();
+    found.dedup();
+    Ok(found)
+}
+
+/// A dictionary, a stream's dictionary, or the one a reference points at.
+fn dict_of<'a>(doc: &'a Document, object: &'a Object) -> Option<&'a Dictionary> {
+    match object {
+        Object::Reference(id) => dict_of(doc, doc.get_object(*id).ok()?),
+        Object::Dictionary(d) => Some(d),
+        Object::Stream(s) => Some(&s.dict),
+        _ => None,
+    }
+}
+
+/// The fonts the pages draw with: those in each page's resources and in the resources of the
+/// form XObjects it draws, followed down, as well as every object typed /Font.
+fn font_dicts(doc: &Document) -> Vec<&Dictionary> {
+    fn walk<'a>(doc: &'a Document, resources: &'a Dictionary, depth: usize, out: &mut Vec<&'a Dictionary>) {
+        if let Some(fonts) = resources.get(b"Font").ok().and_then(|f| dict_of(doc, f)) {
+            out.extend(fonts.iter().filter_map(|(_, f)| dict_of(doc, f)));
+        }
+        let Some(forms) = resources.get(b"XObject").ok().and_then(|x| dict_of(doc, x)) else { return };
+        for (_, form) in forms.iter() {
+            let inner =
+                dict_of(doc, form).and_then(|f| f.get(b"Resources").ok()).and_then(|r| dict_of(doc, r));
+            if let Some(inner) = inner.filter(|_| depth < 8) {
+                walk(doc, inner, depth + 1, out);
+            }
+        }
+    }
+    let mut out: Vec<&Dictionary> = doc
+        .objects
+        .values()
+        .filter_map(|o| dict_of(doc, o))
+        .filter(|d| d.get(b"Type").and_then(Object::as_name).ok() == Some(b"Font".as_slice()))
+        .collect();
+    for page in doc.page_iter() {
+        let Ok(page) = doc.get_dictionary(page) else { continue };
+        if let Some(resources) = page.get(b"Resources").ok().and_then(|r| dict_of(doc, r)) {
+            walk(doc, resources, 0, &mut out);
+        }
+    }
+    out
+}
+
+/// How many text-showing operators (`Tj`, `TJ`, …) each font is used for, by name without the
+/// subset tag: what the pages draw with, not only what the file holds. Follows form XObjects.
+fn fonts_drawn(doc: &Document) -> std::collections::BTreeMap<String, usize> {
+    fn walk(
+        doc: &Document,
+        content: &[u8],
+        resources: Option<&Dictionary>,
+        depth: usize,
+        out: &mut std::collections::BTreeMap<String, usize>,
+    ) {
+        let Ok(ops) = Content::decode(content) else { return };
+        let font_name = |key: &[u8]| {
+            let f = dict_of(doc, dict_of(doc, resources?.get(b"Font").ok()?)?.get(key).ok()?)?;
+            let descriptor = f.get(b"FontDescriptor").ok().and_then(|d| dict_of(doc, d));
+            let name =
+                f.get(b"BaseFont").ok().or_else(|| descriptor?.get(b"FontName").ok())?.as_name().ok()?;
+            let name = String::from_utf8_lossy(name).into_owned();
+            Some(name.split_once('+').map_or(name.clone(), |(_, n)| n.to_string()))
+        };
+        let mut current = String::from("(none)");
+        for op in &ops.operations {
+            match op.operator.as_str() {
+                "Tf" => {
+                    let key = op.operands.first().and_then(|n| n.as_name().ok());
+                    current = key.and_then(font_name).unwrap_or_else(|| "(unknown)".into());
+                }
+                "Tj" | "TJ" | "'" | "\"" => *out.entry(current.clone()).or_default() += 1,
+                "Do" if depth < 8 => {
+                    let form = op
+                        .operands
+                        .first()
+                        .and_then(|n| n.as_name().ok())
+                        .and_then(|n| dict_of(doc, resources?.get(b"XObject").ok()?)?.get(n).ok())
+                        .and_then(|o| o.as_reference().ok())
+                        .and_then(|id| doc.get_object(id).ok()?.as_stream().ok());
+                    if let Some(form) = form {
+                        let res = form.dict.get(b"Resources").ok().and_then(|r| dict_of(doc, r));
+                        let bytes = form.decompressed_content().unwrap_or_else(|_| form.content.clone());
+                        walk(doc, &bytes, res.or(resources), depth + 1, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut out = std::collections::BTreeMap::new();
+    for page in doc.page_iter() {
+        let resources = doc.get_dictionary(page).ok().and_then(|p| p.get(b"Resources").ok());
+        let resources = resources.and_then(|r| dict_of(doc, r));
+        walk(doc, &doc.get_page_content(page), resources, 0, &mut out);
+    }
+    out
+}
+
+/// What the PDF holds, for a failure message: its producer, pages, objects by type, and the
+/// resources of its first page.
+fn summary(doc: &Document) -> String {
+    let mut types = std::collections::BTreeMap::<String, usize>::new();
+    for o in doc.objects.values() {
+        let kind = match dict_of(doc, o) {
+            Some(d) => d
+                .get(b"Type")
+                .and_then(Object::as_name)
+                .map_or("(untyped)".into(), |n| String::from_utf8_lossy(n).into_owned()),
+            None => format!("({})", o.enum_variant()),
+        };
+        *types.entry(kind).or_default() += 1;
+    }
+    let producer = doc
+        .trailer
+        .get(b"Info")
+        .ok()
+        .and_then(|i| dict_of(doc, i))
+        .and_then(|i| text(doc, i, b"Producer").ok());
+    let first = doc.page_iter().next().and_then(|p| doc.get_dictionary(p).ok());
+    let resources = first.and_then(|p| p.get(b"Resources").ok()).and_then(|r| dict_of(doc, r));
+    format!(
+        "producer {producer:?}, version {}, {} pages, objects by type {types:?}, page 1 resources {resources:?}",
+        doc.version,
+        doc.get_pages().len()
+    )
+}
+
+/// A document set in Quire Sans (the Sans preset) is drawn in the sans in every style it uses, and
+/// no Quire Text: the export waits for the faces the document chose. On macOS they are embedded as
+/// small TrueType subsets. On Linux WebKitGTK prints with Skia, whose build in WebKit has no font
+/// subsetter (`SK_PDF_USE_HARFBUZZ_SUBSET` is not defined) and which won't embed a WOFF as it is:
+/// the bundled WOFF faces come out as Type 3 fonts holding only the glyphs used, so they stay small
+/// (a TrueType face would be embedded whole). See docs/05-testing.md.
+#[test]
+#[ignore = "drives the desktop app; see the module comment"]
+fn a_sans_document_is_set_in_small_embedded_quire_sans() -> TestResult {
+    let dir = std::env::temp_dir().join(format!("quire-sans-{}", std::process::id()));
+    let input = dir.join("sans.quire");
+    std::fs::create_dir_all(&input)?;
+    let json = concat!(
+        r#"{"format":"quire/1","meta":{"title":"Sans"},"styles":{"typography":2,"body":{"font":"Quire Sans"}},"#,
+        r#""page":{"view":"pages","paper":"A4","header":{"left":"{title}","right":"Page {page}"}},"regions":["#,
+        r##"{"id":"h","kind":"text","at":[0,0],"text":"# Loads"},"##,
+        r#"{"id":"p","kind":"text","at":[0,40],"text":"The beam carries _a uniform load_, *checked* to *_EN 1993-1-1_*."},"#,
+        r#"{"id":"q","kind":"math","at":[0,90],"expr":"q := 12 'kN/'m","note":"dead load"},"#,
+        r#"{"id":"t","kind":"table","at":[0,140],"header":{"row":true},"rows":[["Load","Value"],["Dead","4.5 kN/m"]],"caption":{"text":"Design loads"}}"#,
+        "]}"
+    );
+    std::fs::write(input.join("document.json"), json)?;
+    let doc = export(&input, "sans");
+    std::fs::remove_dir_all(&dir).ok();
+    let doc = doc?;
+    let fonts = fonts(&doc)?;
+    for (name, subtype, file, len) in &fonts {
+        eprintln!("{name:<32} {subtype:<10} {file:<10} {len:>7} bytes");
+    }
+    if fonts.is_empty() {
+        eprintln!("no fonts found: {}", summary(&doc));
+    }
+    // and the text is set in them: most of what is shown is in Quire Sans
+    let drawn = fonts_drawn(&doc);
+    eprintln!("text-showing operators by font: {drawn:?}");
+    let in_sans: usize = drawn.iter().filter(|(n, _)| n.starts_with("QuireSans-")).map(|(_, k)| k).sum();
+    let all: usize = drawn.values().sum();
+    assert!(in_sans * 2 > all, "{in_sans} of {all} pieces of text in Quire Sans: {drawn:?}");
+    let sans: Vec<_> = fonts.iter().filter(|f| f.0.starts_with("QuireSans-")).collect();
+    let styles: std::collections::BTreeSet<&str> = sans.iter().map(|f| f.0.as_str()).collect();
+    for style in ["QuireSans-Regular", "QuireSans-Italic", "QuireSans-Bold", "QuireSans-BoldItalic"] {
+        assert!(styles.contains(style), "{style} embedded: {fonts:?}");
+    }
+    for (name, subtype, file, len) in &sans {
+        if cfg!(target_os = "macos") {
+            assert_eq!(file, "FontFile2", "{name} as TrueType outlines");
+            assert!(*len < 40_000, "{name} is a subset, {len} bytes");
+        } else {
+            assert_eq!(subtype, "Type3", "{name} as Type 3 glyphs: {fonts:?}");
+            assert_eq!(file, "CharProcs", "{name} embeds no font file: {fonts:?}");
+            // a face may be split over several Type 3 fonts: all of them together
+            let face: usize = sans.iter().filter(|f| &f.0 == name).map(|f| f.3).sum();
+            assert!(face < 40_000, "{name} holds only the glyphs used, {face} bytes in all ({len} here)");
+        }
+    }
+    assert!(fonts.iter().any(|f| f.0.starts_with("QuireMath")), "the math in Quire Math: {fonts:?}");
+    assert!(!fonts.iter().any(|f| f.0.starts_with("QuireText")), "no serif text: {fonts:?}");
+    Ok(())
+}
