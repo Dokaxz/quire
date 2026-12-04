@@ -81,7 +81,7 @@ import {
   withLocalized,
 } from "./store";
 import type { Expr, Fix, Region } from "./types";
-import { bodySize, mathSize } from "./typography";
+import { bodySize, fontStack, mathSize, typeset } from "./typography";
 import { Icon } from "./icons";
 
 export interface RegionProps {
@@ -97,7 +97,7 @@ function applyDjotAttributes(el: HTMLElement) {
     const size = node.getAttribute("size");
     if (size && /^[\d.]+$/.test(size)) node.style.fontSize = `${size}pt`;
     const font = node.getAttribute("font");
-    if (font) node.style.fontFamily = `"${font.replace(/"/g, "")}"`;
+    if (font) node.style.fontFamily = fontStack(font);
     const color = node.getAttribute("color");
     if (color && /^#[0-9a-f]{3,8}$/i.test(color)) node.style.color = color;
   }
@@ -422,7 +422,9 @@ function MathBody(props: { r: Region; noteWidth: () => number }) {
 function TextBody(props: { p: Placed; static?: boolean }) {
   const r = () => props.p.region;
   const style = () => ({
-    "font-family": r().style?.font ?? state.doc.styles?.body?.font,
+    // typeset, the document's face comes from the scene (`--doc-font`, with its fallbacks); the
+    // first typography has always set it on text regions alone
+    "font-family": r().style?.font ?? (typeset(state.doc) ? undefined : state.doc.styles?.body?.font),
     "font-size": pt(r().style?.size, bodySize(state.doc)),
     // aligned text needs the full width to align within; plain text hugs its content
     width: r().width
@@ -1111,6 +1113,11 @@ export function measureAll(): boolean {
   return changed;
 }
 
+// a face loaded for the first time (a document switched to Quire Sans) draws the regions at
+// their new size only once it is in: measure them then, where they may be split included
+if (typeof document !== "undefined" && document.fonts?.addEventListener)
+  document.fonts.addEventListener("loadingdone", () => measureAll());
+
 export function RegionBox(props: RegionProps) {
   // keyed by the region (a stable store object); its placement is looked up reactively,
   // so layout changes move the element instead of rebuilding it (and losing focus)
@@ -1200,6 +1207,11 @@ export function RegionBox(props: RegionProps) {
         r().text,
         state.views[r().id],
         state.report?.html[r().id],
+        // another face or size wraps the same text elsewhere
+        state.doc.styles?.body?.font,
+        state.doc.styles?.body?.size,
+        state.doc.styles?.math?.font,
+        state.doc.styles?.math?.size,
       ],
       () => queueMicrotask(remeasureCuts),
       { defer: true },

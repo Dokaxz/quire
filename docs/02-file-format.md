@@ -127,6 +127,16 @@ A document can also travel in a link: `https://guidofraga.github.io/quire/#doc=<
 
 New documents, notes and the built-in templates are written with `"typography": 2`. Documents without the key, everything saved before it existed and SMath imports among them, keep the first typography. Explicit `body`, `math` and region `style` values win in either. Readers that don't know a typography above the ones they have use their highest. In a Word export, typeset text is set in Cambria beside Cambria Math, since Word can't carry the bundled face; the first typography stays in Arial.
 
+`body.font` names a family. The app bundles two text faces, which lay out alike on every computer, so pages break in the same places wherever the document is opened:
+
+| `body.font` | Face | Picked as | In Word |
+|---|---|---|---|
+| absent (or `"Quire Text"`) | Quire Text (STIX Two Text) | Serif, the default; stored as nothing | Cambria |
+| `"Quire Sans"` | Quire Sans (Source Sans 3) | Sans | Calibri |
+| any other name | the font of that name installed on the reader's computer; where it is missing, Quire Text | Custom… | the same name |
+
+Math stays in Quire Math (STIX Two Math) beside either bundled face: Quire Text shares its x-height and Quire Sans's is within 3 % of it, so math is set at the text's size. In a typeset document the body font reaches all of its text: paragraphs, notes, captions, tables, contents, headers and footers, and plot labels; a `math.font` other than Quire Math (or STIX Two Math, which it is) draws its formulas. In the first typography `body.font` sets text regions only and `math.font` is not drawn, as before.
+
 `header` and `footer` take the same keys, all optional; a key left out keeps the behaviour documents had before it existed:
 
 | Key | Type | Default | Meaning |

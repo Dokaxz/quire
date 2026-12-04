@@ -2,8 +2,14 @@ Quire Math is a modified version of STIX Two Math (converted to TrueType outline
 subset by tools/build-math-font.py).
 Quire Text is a modified version of STIX Two Text (cut into static Regular and Bold
 instances, subset and renamed by tools/build-text-font.py).
+Quire Sans is a modified version of Source Sans 3, version 3.052 (its static Regular,
+Italic, Bold and Bold Italic, subset and renamed by tools/build-text-font.py --sans).
 
 Copyright 2001-2021 The STIX Fonts Project Authors (https://github.com/stipub/stixfonts)
+
+Copyright 2010-2022 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+All Rights Reserved. Source is a trademark of Adobe in the United States and/or other
+countries. (https://github.com/adobe-fonts/source-sans)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

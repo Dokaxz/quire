@@ -2,6 +2,7 @@
 import { createSignal } from "solid-js";
 import { createStore } from "solid-js/store";
 import type { Doc } from "./types";
+import { withTextStyle } from "./typography";
 
 export type Theme = "system" | "light" | "dark";
 export type MathEditor = "inPlace" | "linear";
@@ -166,8 +167,10 @@ export function withDefaults(doc: Doc): Doc {
   };
   d.page = { ...(d.page ?? {}), paper: prefs.paper, view: prefs.view };
   if (prefs.lang) d.meta = { ...(d.meta ?? {}), lang: prefs.lang };
-  const body = { ...(prefs.font ? { font: prefs.font } : {}), ...(prefs.size > 0 ? { size: prefs.size } : {}) };
-  if (Object.keys(body).length) d.styles = { ...(d.styles ?? {}), body: { ...(d.styles?.body ?? {}), ...body } };
+  // the font preset (typography.ts): the default face is stored as nothing at all
+  if ((prefs.font ?? "").trim()) d.styles = withTextStyle(d.styles, "body", "font", prefs.font);
+  if (prefs.size > 0) d.styles = withTextStyle(d.styles, "body", "size", prefs.size);
+  if (!d.styles) delete d.styles;
   return d;
 }
 

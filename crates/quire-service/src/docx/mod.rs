@@ -49,6 +49,20 @@ const MONO_FONT: &str = "Courier New";
 /// to sit beside Cambria Math, as STIX Two Text beside STIX Two Math.
 const DEFAULT_FONT: &str = "Arial";
 const TYPESET_FONT: &str = "Cambria";
+/// Word's face for Quire Sans (Source Sans 3, bundled in the app): Calibri, the humanist sans
+/// every Word since 2007 has, beside the same Cambria Math.
+const SANS_FONT: &str = "Calibri";
+
+/// The face Word sets a font of the document in. Word has none of the faces the app bundles, so
+/// those become the standard face nearest them; any other name (a system font: Arial, Calibri) is
+/// the reader's own and passes through.
+pub(crate) fn word_font(name: &str) -> &str {
+    match name.trim() {
+        "Quire Text" => TYPESET_FONT,
+        "Quire Sans" => SANS_FONT,
+        _ => name,
+    }
+}
 const NOTE_COLOR: &str = "6B7280";
 const ERROR_COLOR: &str = "D1302A";
 const TABLE_BORDER: &str = "9AA3AF";
@@ -758,7 +772,11 @@ impl<'a> Writer<'a> {
     }
 
     fn region_font(&self, r: &Region) -> Option<String> {
-        r.extra.get("style").and_then(|s| s.get("font")).and_then(Json::as_str).map(str::to_string)
+        r.extra
+            .get("style")
+            .and_then(|s| s.get("font"))
+            .and_then(Json::as_str)
+            .map(|f| word_font(f).to_string())
     }
 
     fn text_of(&self, r: &Region, key: &str) -> Option<String> {
