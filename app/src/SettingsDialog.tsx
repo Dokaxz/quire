@@ -16,6 +16,7 @@ import {
   type Theme,
 } from "./settings";
 import { Icon } from "./icons";
+import { catalogs, LANGUAGES, systemLocale, t } from "./i18n";
 
 const PAPERS: [string, string][] = ["A4", "A3", "A5", "Letter", "Legal"].map((p) => [p, p]);
 
@@ -51,6 +52,18 @@ function Dialog() {
           </button>
         </header>
         <div class="settings-body insp-body">
+          <Section title={t("settings.general")}>
+            <Field label={t("settings.language")}>
+              <Select
+                value={catalogs[prefs.uiLang] ? prefs.uiLang : "system"}
+                options={[
+                  ["system", t("settings.languageSystem", { language: catalogs[systemLocale()].name })],
+                  ...LANGUAGES.map((l): [string, string] => [l.id, l.name]),
+                ]}
+                onChange={(v) => setPref("uiLang", v)}
+              />
+            </Field>
+          </Section>
           <Section title="Appearance">
             <Field label="Theme">
               <Select<Theme>

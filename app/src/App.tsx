@@ -58,6 +58,7 @@ import type { Doc, RegionView } from "./types";
 import { closeMenu, setMenu } from "./menu";
 import { checks, failing, tableName } from "./checks";
 import { PagePopover } from "./Popover";
+import { nativeLabels } from "./i18n";
 import { editHeaderFooterInView, HeaderFooterToolbar, headerFooterUndo } from "./HeaderFooterBand";
 import { checkForUpdates, UpdateBanner } from "./Updates";
 import { setWelcomeOpen, Welcome } from "./Welcome";
@@ -1064,6 +1065,8 @@ export function App() {
     await syncRecent(lastBook ? [lastBook, ...recentNotebooks().filter((p) => p !== lastBook)] : recentNotebooks());
     // the page may already have run a menu shortcut (desktopShortcuts): once per key press
     await onMenu((id) => runOnce(id, "menu"));
+    // the native menu and file dialogs in the interface's language, now and when it changes
+    if (isTauri) createRoot(() => createEffect(() => void api.setMenuLabels(nativeLabels()).catch(() => {})));
     await guardClose(() => state.dirty && !nb.current, api.clearRecovery, flushSave);
     installAutosave();
     if (isTauri) window.addEventListener("keydown", desktopShortcuts, { capture: true });

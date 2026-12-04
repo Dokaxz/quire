@@ -83,6 +83,9 @@ export const api = {
     isTauri ? call<{ doc: Doc; path: string | null } | null>("take_recovery") : Promise.resolve(null),
   clearRecovery: () => (isTauri ? call<null>("clear_recovery") : Promise.resolve(null)),
   /** File ▸ Open Recent; the desktop app keeps only documents the user chose, and returns them. */
+  /** The native menu's and file dialogs' words in the interface's language (`native.*`). */
+  setMenuLabels: (labels: Record<string, string>) =>
+    isTauri ? call<null>("set_menu_labels", { labels }) : Promise.resolve(null),
   setRecent: (paths: string[]) => (isTauri ? call<string[]>("set_recent", { paths }) : Promise.resolve(paths)),
   /** Hand the recent lists of versions that kept them only here to the desktop app (once). */
   adoptRecent: (documents: string[], notebooks: string[]) =>
