@@ -18,7 +18,6 @@ import {
   isMac,
 } from "./api";
 import {
-  addBackground,
   duplicateSelection,
   insertImage,
   insertImageBlob,
@@ -46,7 +45,8 @@ import { ChoiceList, insertChoice } from "./Choice";
 import { insertPlot3d } from "./Plot3D";
 import { findStep, openFind } from "./find";
 import { FormatBar } from "./FormatBar";
-import { Inspector, setInspectorTab } from "./Inspector";
+import { Inspector } from "./Inspector";
+import { DocumentDialog, openDocumentSettings, openPageSetup, PageSetupDialog } from "./DocumentDialog";
 import { pageAssets, paperPoints } from "./pages";
 import { NameTooltip } from "./Tooltip";
 import { SettingsDialog } from "./SettingsDialog";
@@ -740,8 +740,7 @@ const TEXT_FORMAT: Record<string, () => void> = {
   fmt_numbers: () => runText(commands.orderedList),
 };
 
-function showInspector(tab: "region" | "document" | "page") {
-  setInspectorTab(tab);
+function showInspector() {
   setState({ inspector: true });
 }
 
@@ -821,11 +820,11 @@ function runCommand(id: string) {
     case "toggle_inspector":
       return setState({ inspector: !state.inspector });
     case "region_properties":
-      return showInspector("region");
+      return showInspector();
     case "document_settings":
-      return showInspector("document");
+      return openDocumentSettings();
     case "page_setup":
-      return showInspector("page");
+      return openPageSetup();
     case "edit_header":
       return editHeaderFooterInView("header");
     case "edit_footer":
@@ -886,7 +885,7 @@ function runCommand(id: string) {
       return insertSolveBlock();
     case "insert_choice":
       insertChoice();
-      return showInspector("region");
+      return showInspector();
     case "insert_area":
       return insertArea();
     case "insert_pagebreak":
@@ -1316,16 +1315,15 @@ export function App() {
             <FindBar />
           </div>
           {/* stays mounted so hiding and showing it can slide, like the notebook sidebar */}
-          <Inspector
-            collapsed={!state.inspector}
-            onAddBackground={() => addBackground().catch((e) => flash(String(e)))}
-          />
+          <Inspector collapsed={!state.inspector} />
         </div>
       </div>
       <ContextMenu />
       <CompletionPopup />
       <NameTooltip />
       <SettingsDialog />
+      <DocumentDialog />
+      <PageSetupDialog />
       <HelpDialog />
       <Palette runCommand={runCommand} />
       <RefPicker />

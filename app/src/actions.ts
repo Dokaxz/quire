@@ -726,7 +726,9 @@ export function installContextMenus(run: (command: string) => void) {
               { label: t("menu.editFooter"), run: go("edit_footer") },
             ]
           : [{ label: t("menu.pageGuides"), checked: prefs.pageBreaks, run: go("toggle_page_guides") }]),
+        null,
         { label: t("menu.documentSettings"), run: go("document_settings") },
+        { label: t("menu.pageSetup"), run: go("page_setup") },
       ];
     }
     const r = layout().byId.get(id)?.region;

@@ -520,10 +520,6 @@ const messages = {
   // the Inspector, Settings, 3D plots, result display
   // Inspector: the shell and its tabs
   "inspector.label": "Inspector",
-  "inspector.tabs": "Properties of",
-  "inspector.tab.region": "Region",
-  "inspector.tab.document": "Document",
-  "inspector.tab.page": "Page",
 
   // fonts (Inspector ▸ Document, Settings ▸ New documents)
   "inspector.font": "Font",
@@ -1174,6 +1170,11 @@ const messages = {
   "menu.editFooter": "Edit Footer",
   "menu.pageGuides": "Page Guides",
   "menu.documentSettings": "Document Settings…",
+  "menu.pageSetup": "Page Setup…",
+  "setup.documentTitle": "Document settings…",
+  "setup.pageTitle": "Page setup…",
+  "setup.close": "Close",
+  "setup.editHeaderFooter": "Edit header and footer",
   "menu.insertRef": "Insert Cross-Reference…",
   "menu.insertResultField": "Insert Result of a Variable…",
   "menu.editPlot": "Edit Plot",

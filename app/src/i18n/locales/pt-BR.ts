@@ -507,10 +507,6 @@ export default {
 
     // the Inspector, Settings, 3D plots, result display
     "inspector.label": "Inspetor",
-    "inspector.tabs": "Propriedades de",
-    "inspector.tab.region": "Região",
-    "inspector.tab.document": "Documento",
-    "inspector.tab.page": "Página",
 
     "inspector.font": "Fonte",
     "inspector.fontFamily": "Família da fonte",
@@ -1138,6 +1134,11 @@ export default {
     "menu.editFooter": "Editar rodapé",
     "menu.pageGuides": "Guias de página",
     "menu.documentSettings": "Configurações do documento…",
+    "menu.pageSetup": "Configurar página…",
+    "setup.documentTitle": "Configurações do documento…",
+    "setup.pageTitle": "Configurar página…",
+    "setup.close": "Fechar",
+    "setup.editHeaderFooter": "Editar cabeçalho e rodapé",
     "menu.insertRef": "Inserir referência cruzada…",
     "menu.insertResultField": "Inserir resultado de uma variável…",
     "menu.editPlot": "Editar gráfico",
