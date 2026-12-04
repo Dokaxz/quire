@@ -45,6 +45,7 @@ CI runs the PDF test on Linux (`ubuntu-24.04` for headless WebKitGTK, while `.gi
 - Find elements the way a user would: by role and name (`getByRole("button", { name: "New section" })`), not by CSS class. A selector that can't be written by role is often an accessibility bug.
 - Wait for state, never for time: `await expect(...).toBeVisible()`, `expect.poll(() => existsSync(...))`. A fixed `waitForTimeout` is a last resort with a comment saying why.
 - The test browser reports itself as a Mac, so shortcuts are written with `ControlOrMeta` or `Meta`, wherever the tests run (CI is Linux).
+- The test browser's language is pinned to `en-US` (`playwright.config.ts`), so the interface is English and tests find controls by their English names on any machine. `i18n.spec.ts` switches to Portuguese and back; a test that needs another language uses `test.use({ locale: … })`.
 
 ### Flaky tests
 

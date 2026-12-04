@@ -39,6 +39,7 @@ Quire is a calculation notebook: you write maths with units the way you would on
 - Pass `unwrap(state.doc)` to the backend, not the store proxy.
 - Backend calls go through `api.ts`; components never call `invoke` or `fetch` themselves.
 - Errors a user should see go through `flash()` (a toast that is also announced); never `alert()`.
+- **Words the user reads come from the catalogs** (`app/src/i18n`): `t("toolbar.insert")`, never a literal in JSX, an `aria-label` or a toast. Call `t()` where the text is shown, so a change of language re-renders it; a table at module level holds keys, not words. `strings.test.ts` fails on a literal it finds (mark a deliberate one, such as a brand name, with `// i18n-ignore`).
 
 ### CSS
 
@@ -58,6 +59,17 @@ What the user reads is part of the design.
 - Shortcuts in documentation use the Mac symbols (⌘ ⌥ ⇧); the app shows Ctrl on Windows and Linux by itself.
 - British or American spelling: follow the file you are in; user-facing text says *colour* and *metres* today.
 - No exclamation marks, no blame ("you entered an invalid…"), no jargon a student wouldn't know.
+
+### Adding a language
+
+The interface's words live in `app/src/i18n/locales/`, one file per language, named by its BCP 47 tag. English (`en.ts`) holds every message; another language translates what it can, and what it leaves out shows in English.
+
+1. Copy `pt-BR.ts` to `<tag>.ts` (`es.ts`, `fr.ts`, `de-CH.ts`), set `name` to the language's own name (*Español*), and translate each message. Nothing else changes: the file is found by its name and offered in Settings ▸ General ▸ Language, and a system set to that language (or to another variant of it: `es-MX` finds `es`) picks it by default.
+2. Keep the placeholders (`{count}`, `{name}`) and the keys as they are. A plural is `{ one: …, other: … }` in English; give it the forms your language has (`Intl.PluralRules`: Russian needs `few` and `many`).
+3. The `native.*` messages are the desktop app's menu bar and file dialogs; keep the platforms' own words where they exist (*Desfazer*, *Recortar*, *Colar* in Portuguese).
+4. `npm --prefix app test` lists any message missing, extra, or with different placeholders (`i18n.test.ts`). A language may land incomplete; the list shows what is left.
+
+Write as the language's software usually does: sentence or title case as its platforms do (Portuguese menus use sentence case: *Exportar como PDF…*), the same tone as the English, and the words an engineer in that country uses (*Verificações*, *Resultado*). A document's own language (Inspector ▸ Document) is separate: it sets the document's numbers and caption words (`labels.ts`). Engine messages (unit errors and the like) come from Rust and are English for now.
 
 ## 4. Accessibility
 

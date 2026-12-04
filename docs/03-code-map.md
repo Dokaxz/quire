@@ -93,6 +93,7 @@ Saving is the same path in reverse: `api.save` → `quire_service::save`, which 
 | File | What lives there |
 |---|---|
 | `main.rs` | Tauri commands (thin wrappers over `quire-service`), the native file dialogs (`pick`), the native menu with its accelerators, Open Recent, crash recovery, files the system asks to open, the window setup. |
+| `labels.rs` | The native menu's and file dialogs' words: English in `ENGLISH`, the interface's language as the UI sends it (`set_menu_labels`, kept in the app's data folder as `menu-labels.json` for the next launch), and the system's language for the UI's "System" choice (`system_locale`). |
 | `scope.rs` | The files and folders the app may touch: only those the user chose in a dialog, opened from the system, dropped on the window, or kept in the recent lists (saved in the app's data folder as `recent.json`). Every command that takes a path checks it here, so a new command that reads or writes a file must too; a new file dialog goes through `pick`, never the dialog plugin in the webview. |
 | `headless.rs` | `quire-app --export-pdf`: keeps the hidden export window running (no App Nap or background throttling on macOS), logs each step and each page error with its time, and ends a run that stops reporting progress, naming the step it stopped at. |
 | `print.rs` | Printing and PDF export through WebKit's print engine, at the exact paper size: AppKit's save job on macOS, GTK's "Print to File" backend on Linux (the printer is named in the user's language). Windows only prints, through the dialog. |
@@ -116,6 +117,7 @@ SolidJS with fine-grained signals and stores, plain CSS, no component library. F
 | `latest.ts` | Live evaluation's requests: debounced, and only the newest answer is shown. |
 | `types.ts` | TypeScript mirrors of the document JSON and of `quire-service`'s report. |
 | `settings.ts`, `recent.ts` | App preferences and Open Recent, in `localStorage`. |
+| `i18n/` | The interface's language (#11): `index.ts` (`t()`, plurals and values, the current `locale()` from Settings ▸ General ▸ Language or the system, `formatNumber`/`formatDate`), `locales/en.ts` (every message, by key) and one file per other language (`pt-BR.ts`), `types.ts` (the catalog's shape: a key English lacks is a type error). `i18n.test.ts` checks every language against English and the native menu's ids against `labels.rs`; `strings.test.ts` lists words written into the chrome's code instead of a catalog. Separate from a document's language (`labels.ts`). |
 | `recovery.ts` | Crash recovery: a copy of unsaved changes, kept by the backend a few seconds after the last edit. |
 | `notebook.ts` | Notebook state and logic (open, autosave, rename, move, search), the sidebar's selection, where a drop lands (`dropPlace`), undo for moves, path helpers. |
 
@@ -143,7 +145,7 @@ SolidJS with fine-grained signals and stores, plain CSS, no component library. F
 | `MathInText.tsx`, `inlineMath.ts` | Inline math in text edited in place (#165 phase 3b): the ProseMirror node view that draws a formula as the text draws it and holds `MathInPlace` while the text's selection is on it; the boundary between the text and its formulas (← → in and out, Backspace across, Esc, Enter), and every formula key as a step of the text's own undo history. `inlineSim.ts` runs the same functions without a screen, for the tests. |
 | `mathPlace.ts` | Where the caret is in a formula edited in place, in words, and what a key deleted, for the screen reader's live region ("in the denominator of a over b", "in the else branch"). |
 | `typography.ts` | The document's built-in typography (`styles.typography`): whether it is typeset, and the text and math sizes where its styles say nothing; the font presets (Serif, Sans, Custom…) and the font stacks `Canvas.tsx` sets on the scene (`--doc-font`, `--math-font`, `--plot-font`). `FontPicker` (Inspector.tsx) picks one in Document Settings and Settings ▸ New documents. `Canvas.tsx` marks the scene `.typeset`, and the `typeset documents` block of `styles.css` does the rest. |
-| `trace.ts`, `xref.ts`, `checks.ts`, `labels.ts` | Where a variable comes from; cross-references; pass/fail checks; caption words per language. |
+| `trace.ts`, `xref.ts`, `checks.ts`, `labels.ts` | Where a variable comes from; cross-references; pass/fail checks; caption words in the document's language (not the interface's: `i18n/`). |
 | `nav.ts`, `find.ts` | Keyboard movement between regions; find and replace. |
 
 **Chrome around the page**
