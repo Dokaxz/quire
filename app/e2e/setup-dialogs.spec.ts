@@ -1,9 +1,7 @@
 // Document settings and Page setup are dialogs (#159): opened from the palette, the right-click
 // menu and the empty Inspector; edits apply as they are made.
-import { mkdirSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 
-const SHOTS = "/private/tmp/claude-501/s/742149876637/scratchpad/159";
 
 async function blank(page: Page) {
   await page.goto("/");
@@ -23,8 +21,6 @@ test("Document settings from the palette changes the title and closes with Escap
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Document settings" });
   await expect(dialog).toBeVisible();
-  mkdirSync(SHOTS, { recursive: true });
-  await page.screenshot({ path: `${SHOTS}/document-dialog.png` });
   const title = dialog.getByLabel("Title", { exact: true });
   await title.fill("Beam report");
   await title.press("Enter");
@@ -44,8 +40,6 @@ test("Page setup from the right-click menu changes the orientation", async ({ pa
   const dialog = page.getByRole("dialog", { name: "Page setup" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Edit header and footer" })).toBeVisible();
-  mkdirSync(SHOTS, { recursive: true });
-  await page.screenshot({ path: `${SHOTS}/page-dialog.png` });
   await dialog.getByRole("combobox", { name: "Orientation" }).selectOption("landscape");
   await expect.poll(async () => (await doc(page)).page?.orientation).toBe("landscape");
   await page.keyboard.press("Escape");
@@ -59,8 +53,6 @@ test("the Inspector with nothing selected offers both dialogs", async ({ page })
     await page.getByRole("button", { name: "Inspector" }).click();
   await expect(insp.getByRole("tab")).toHaveCount(0);
   await expect(insp.getByText("Select a region to see its properties.")).toBeVisible();
-  mkdirSync(SHOTS, { recursive: true });
-  await page.screenshot({ path: `${SHOTS}/inspector-empty.png` });
   // WebKit doesn't focus a clicked button, so open it from the keyboard
   await insp.getByRole("button", { name: "Page setup…" }).focus();
   await page.keyboard.press("Enter");
