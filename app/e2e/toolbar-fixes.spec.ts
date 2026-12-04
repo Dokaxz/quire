@@ -1,6 +1,7 @@
 // End to end: the toolbar's Text button while typing math (#152), the errors menu listing every
 // error it counts and no error on an empty line (#151), and Settings ▸ Theme in a browser (#150).
 import { expect, type Page, test } from "@playwright/test";
+import { choose } from "./select";
 import { classicMath } from "./prefs";
 import { showView, viewButton } from "./view";
 
@@ -61,7 +62,7 @@ async function chooseTheme(page: Page, theme: "Light" | "Dark" | "Match system")
   await page.keyboard.press("Meta+,");
   const dialog = page.getByRole("dialog", { name: "Settings" });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("combobox", { name: "Theme" }).selectOption({ label: theme });
+  await choose(page, dialog.getByRole("combobox", { name: "Theme" }), { label: theme });
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 }

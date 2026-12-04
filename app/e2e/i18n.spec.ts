@@ -2,6 +2,7 @@
 // reload (toolbar, context menus, the command palette, the Inspector), and back. The test browser
 // is pinned to en-US (playwright.config.ts), so "System" is English here.
 import { expect, type Page, test } from "@playwright/test";
+import { choose } from "./select";
 
 async function blank(page: Page) {
   await page.goto("/");
@@ -15,7 +16,7 @@ async function chooseLanguage(page: Page, settings: string, language: string) {
   const dialog = page.getByRole("dialog", { name: settings });
   await expect(dialog).toBeVisible();
   // General ▸ Language comes first; New documents ▸ Language is the documents' own
-  await dialog.getByRole("combobox").first().selectOption(language);
+  await choose(page, dialog.getByRole("combobox").first(), language);
   return dialog;
 }
 
@@ -93,9 +94,9 @@ test("the choice is kept across a reload, and System follows the browser's langu
   await chooseLanguage(page, "Configurações", "system");
   // System (English): the browser here says en-US
   await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
-  await expect(
-    page.getByRole("dialog", { name: "Settings" }).getByRole("combobox").first().locator("option:checked"),
-  ).toHaveText("System (English)");
+  await expect(page.getByRole("dialog", { name: "Settings" }).getByRole("combobox").first()).toHaveText(
+    "System (English)",
+  );
 });
 
 test.describe("a Portuguese browser", () => {

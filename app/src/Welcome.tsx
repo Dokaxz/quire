@@ -9,6 +9,7 @@ import logoUrl from "./assets/logo-mark.png";
 import { recentList } from "./recent";
 import { openTemplatesFrom } from "./TemplatesDialog";
 import { TemplateThumb } from "./TemplateThumb";
+import { Select } from "./controls";
 import { prefs, setPref, type Prefs } from "./settings";
 import { flash } from "./store";
 import { t as tr } from "./i18n";
@@ -218,14 +219,15 @@ function Screen(props: Props) {
           >
             <label>
               {tr("welcome.atLaunch")}
-              <select
+              <Select<Prefs["onLaunch"]>
                 value={prefs.onLaunch}
-                onChange={(e) => setPref("onLaunch", e.currentTarget.value as Prefs["onLaunch"])}
-              >
-                <option value="welcome">{tr("welcome.launchWelcome")}</option>
-                <option value="last">{tr("welcome.launchLast")}</option>
-                <option value="blank">{tr("welcome.launchBlank")}</option>
-              </select>
+                options={[
+                  ["welcome", tr("welcome.launchWelcome")],
+                  ["last", tr("welcome.launchLast")],
+                  ["blank", tr("welcome.launchBlank")],
+                ]}
+                onChange={(v) => setPref("onLaunch", v)}
+              />
             </label>
           </Show>
           <span class="welcome-hint">

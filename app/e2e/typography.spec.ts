@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { choose } from "./select";
 
 const REGIONS = [
   { id: "ttl", kind: "text", at: [0, 0], text: "{.title}\n# Beam design" },
@@ -164,8 +165,8 @@ test("Document Settings switches the whole page to the sans, and the page lays o
   await page.mouse.click(sheet.x + sheet.width / 2, sheet.y + sheet.height - 150, { button: "right" });
   await page.getByRole("menuitem", { name: "Document Settings…" }).click();
   const font = page.getByRole("combobox", { name: "Font", exact: true });
-  await expect(font).toHaveValue("serif");
-  await font.selectOption("sans");
+  await expect(font).toHaveAttribute("data-value", "serif");
+  await choose(page, font, "sans");
 
   await expect.poll(async () => (await parts(page)).text).toMatch(/^"?Quire Sans"?,/);
   await page.evaluate(() => document.fonts.ready);
@@ -198,7 +199,7 @@ test("Document Settings switches the whole page to the sans, and the page lays o
   await expect.poll(async () => Math.round((await parts(page)).par.height)).toBe(Math.round(sans.par.height));
 
   // back to the serif, stored as nothing, as before the font was chosen
-  await font.selectOption("serif");
+  await choose(page, font, "serif");
   await expect.poll(async () => (await parts(page)).text).toMatch(/^"?Quire Text"?,/);
   await expect.poll(async () => Math.round((await parts(page)).par.height)).toBe(Math.round(before.par.height));
   await expect.poll(async () => gap(await parts(page))).toBeGreaterThanOrEqual(0);
@@ -211,7 +212,7 @@ test("a custom font is typed by name, and the bundled faces stand in where it is
   await page.evaluate(() =>
     (window as unknown as { __quire: { runCommand: (id: string) => void } }).__quire.runCommand("document_settings"),
   );
-  await page.getByRole("combobox", { name: "Font", exact: true }).selectOption("custom");
+  await choose(page, page.getByRole("combobox", { name: "Font", exact: true }), "custom");
   const family = page.getByRole("textbox", { name: "Font family" });
   await expect(family).toHaveValue("");
   await family.fill("No Such Font");
@@ -220,5 +221,5 @@ test("a custom font is typed by name, and the bundled faces stand in where it is
     .poll(async () => (await parts(page)).note)
     .toMatch(/^"?No Such Font"?, "?Quire Text"?, "?Quire Math"?, serif$/);
   expect((await doc(page)).styles).toEqual({ typography: 2, body: { font: "No Such Font" } });
-  await expect(page.getByRole("combobox", { name: "Font", exact: true })).toHaveValue("custom");
+  await expect(page.getByRole("combobox", { name: "Font", exact: true })).toHaveAttribute("data-value", "custom");
 });

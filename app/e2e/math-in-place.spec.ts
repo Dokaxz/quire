@@ -3,6 +3,7 @@
 // stored at every key, the caret goes where a click lands, arrows walk the structure, and the
 // formula never moves when the edit starts, goes on, or ends. The keys: docs/07-math-editing.md.
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { choose } from "./select";
 import { audit } from "./axe";
 
 async function blank(page: Page) {
@@ -238,8 +239,8 @@ test("Settings ▸ Editing ▸ Math editor ▸ Text line gives the classic edito
   await page.goto("/");
   await page.keyboard.press("ControlOrMeta+,");
   const dialog = page.getByRole("dialog", { name: "Settings" });
-  await expect(dialog.getByLabel("Math editor")).toHaveValue("inPlace");
-  await dialog.getByLabel("Math editor").selectOption("linear");
+  await expect(dialog.getByLabel("Math editor")).toHaveAttribute("data-value", "inPlace");
+  await choose(page, dialog.getByLabel("Math editor"), "linear");
   await page.keyboard.press("Escape");
   await page.reload();
   await blank(page);
@@ -249,7 +250,7 @@ test("Settings ▸ Editing ▸ Math editor ▸ Text line gives the classic edito
   // and back
   await page.keyboard.press("Escape");
   await page.keyboard.press("ControlOrMeta+,");
-  await dialog.getByLabel("Math editor").selectOption("inPlace");
+  await choose(page, dialog.getByLabel("Math editor"), "inPlace");
   await page.keyboard.press("Escape");
   await page.reload();
   await blank(page);

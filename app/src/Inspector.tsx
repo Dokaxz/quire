@@ -1,7 +1,7 @@
 // Inspector: properties of the selected region, the document and its pages.
 import { NOTE_SIDES, type NoteSide, noteSide, setNotePosition } from "./notePosition";
 import { activeCell, colName, type Column, columnsOf, isSheet } from "./TableEditor";
-import { createComputed, createSignal, For, type JSX, Match, on, Show, Switch, onCleanup } from "solid-js";
+import { createComputed, createSignal, type JSX, Match, on, Show, Switch, onCleanup } from "solid-js";
 import { openDocumentSettings, openPageSetup } from "./DocumentDialog";
 import { setResultDisplay } from "./actions";
 import { displayLabel, documentDisplay, ownDisplay, RESULT_DISPLAYS, type ResultDisplay } from "./resultDisplay";
@@ -10,18 +10,10 @@ import { DEFAULT_SIZE, PlotFields } from "./Plot";
 import { DEFAULT_SIZE_3D, Plot3DFields } from "./Plot3D";
 import { type Key, t } from "./i18n";
 import type { Region } from "./types";
+import { Check, Field, Select } from "./controls";
 import { bodySize, type FontPreset, PRESETS, type PresetInfo, presetOf, SERIF_FONT } from "./typography";
 
 const lang = () => state.doc.meta?.lang;
-
-export function Field(props: { label: string; hint?: string; children: JSX.Element }) {
-  return (
-    <label class="insp-field">
-      <span class="insp-label">{props.label}</span>
-      {props.children}
-    </label>
-  );
-}
 
 /** Text field that commits on Enter or when it loses focus. */
 export function Text(props: {
@@ -75,23 +67,6 @@ export function Num(props: {
   );
 }
 
-export function Check(props: { checked: boolean; label: string; onChange: (v: boolean) => void }) {
-  return (
-    <label class="insp-check">
-      <input type="checkbox" checked={props.checked} onChange={(e) => props.onChange(e.currentTarget.checked)} />
-      {props.label}
-    </label>
-  );
-}
-
-export function Select<T extends string>(props: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
-  return (
-    <select class="insp-input" value={props.value} onChange={(e) => props.onChange(e.currentTarget.value as T)}>
-      <For each={props.options}>{([v, label]) => <option value={v}>{label}</option>}</For>
-    </select>
-  );
-}
-
 /**
  * The document's typeface (typography.ts `PRESETS`): the bundled pairings, each option drawn in
  * its own face, or Custom…, a family typed by name. `value` is what `styles.body.font` holds (or
@@ -115,24 +90,19 @@ export function FontPicker(props: { value: string | undefined; onChange: (font: 
   return (
     <>
       <Field label={t("inspector.font")}>
-        <select
-          class="insp-input"
+        <Select<FontPreset>
           value={preset()}
-          onChange={(e) => {
-            const id = e.currentTarget.value as FontPreset;
+          options={PRESETS.map((p) => [p.id, label(p)])}
+          optionStyle={(id) => {
+            const p = PRESETS.find((x) => x.id === id);
+            return p ? { "font-family": sample(p) } : undefined;
+          }}
+          onChange={(id) => {
             if (id === "custom") return setCustomOpen(true);
             setCustomOpen(false);
             props.onChange(PRESETS.find((p) => p.id === id)?.font ?? "");
           }}
-        >
-          <For each={PRESETS}>
-            {(p) => (
-              <option value={p.id} selected={p.id === preset()} style={{ "font-family": sample(p) }}>
-                {label(p)}
-              </option>
-            )}
-          </For>
-        </select>
+        />
       </Field>
       <Show when={preset() === "custom"}>
         <Field label={t("inspector.fontFamily")}>

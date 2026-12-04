@@ -4,7 +4,8 @@
 import { createEffect, createMemo, createSignal, For, Index, onCleanup, Show } from "solid-js";
 import { prettyValue } from "./math";
 import { advance, equalSpans, fmt, markerDiameter, markerPath, ticks } from "./plotGeometry";
-import { Check, Field, Num, Select, Text } from "./Inspector";
+import { Check, Field, Select } from "./controls";
+import { Num, Text } from "./Inspector";
 import { closePopover, openPopover } from "./Popover";
 import { openPlotPopover } from "./plotPopoverState";
 import { insertPlot3d } from "./Plot3D";
